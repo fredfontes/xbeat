@@ -793,7 +793,7 @@
     }
 
     .deck-playlist-scroll {
-      max-height: 156px;
+      max-height: 230px;
       overflow-y: auto;
     }
 
@@ -1055,6 +1055,57 @@
     }
     .q-tag.curr { color: var(--cyan); border: 1px solid rgba(0,229,255,0.4); }
     .q-tag.next { color: var(--acid); border: 1px solid rgba(57,255,20,0.4); }
+
+    .queue-card {
+      background: var(--chassis);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .queue-header {
+      padding: 10px 16px;
+      background: #191F26;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: #CBD5E1;
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .queue-list {
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .queue-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .queue-item:hover { background: rgba(255,255,255,0.04); }
+    .queue-item:last-child { border-bottom: none; }
+    .queue-item.is-current { background: rgba(0, 229, 255, 0.08); }
+    .queue-item.is-next { background: rgba(57, 255, 20, 0.07); }
+
+    .q-tag {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+    .q-tag.curr { color: var(--cyan); border: 1px solid rgba(0,229,255,0.4); }
+    .q-tag.next { color: var(--acid); border: 1px solid rgba(57,255,20,0.4); }
+
   </style>
 </head>
 <body>
@@ -1171,17 +1222,7 @@
           </div>
         </div>
 
-        <div class="deck-playlist-box">
-          <div class="deck-playlist-head">
-            <span style="color: var(--cyan);">PLAYLIST • <span id="trackCount">0</span> FAIXAS</span>
-            <button type="button" id="btnPlaySet" class="deck-play-pill" disabled>▶ INICIAR SET</button>
-          </div>
-          <div class="deck-playlist-scroll" id="playlistContainerLeft">
-            <div class="deck-track-row" style="color: var(--muted); cursor: default;">
-              <span class="deck-track-main">Carregue uma playlist ou clique em Set Demo.</span>
-            </div>
-          </div>
-        </div>
+
       </section>
 
       <!-- CENTRAL DIGITAL MIXER -->
@@ -1254,24 +1295,24 @@
           </div>
         </div>
 
-        <div class="deck-playlist-box">
-          <div class="deck-playlist-head">
-            <span style="color: var(--acid);">FILA PRÓXIMA • CLIQUE PARA DEFINIR</span>
-            <span class="mono" id="nextDeltaLabel" style="color: var(--muted);">--</span>
-          </div>
-          <div class="deck-playlist-scroll" id="playlistContainerRight">
-            <div class="deck-track-row" style="color: var(--muted); cursor: default;">
-              <span class="deck-track-main">Aguardando faixas na fila...</span>
-            </div>
-          </div>
-        </div>
+
       </section>
     </main>
 
-    <!-- DUAL-COLOR SPECTRUM VISUALIZER -->
-    <section class="visualizer-box">
-      <canvas id="visualizer" width="1200" height="86"></canvas>
+    <!-- PLAYLIST ÚNICA ABAIXO DA CABINE -->
+    <section class="queue-card">
+      <div class="queue-header">
+        <span>FILA DA PLAYLIST (<span id="trackCount">0</span> FAIXAS)</span>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span class="mono" id="nextDeltaLabel" style="color:var(--muted); font-size:0.72rem;">--</span>
+          <button type="button" id="btnPlaySet" class="deck-play-pill" disabled>▶ INICIAR SET</button>
+        </div>
+      </div>
+      <div class="queue-list" id="playlistContainer">
+        <div class="queue-item" style="color: var(--muted); cursor: default;">Selecione uma playlist acima ou clique em "Set Demo".</div>
+      </div>
     </section>
+
 
 
   </div>
@@ -2366,27 +2407,25 @@
     };
 
     function renderPlaylistUI() {
-      const leftEl = document.getElementById('playlistContainerLeft');
-      const rightEl = document.getElementById('playlistContainerRight');
-
-      const buildRows = (showNextHighlight) => playlist.map((t, idx) => {
+      const container = document.getElementById('playlistContainer');
+      if (!container) return;
+      container.innerHTML = playlist.map((t, idx) => {
         const isCurr = idx === currentIndex;
         const isNxt = idx === nextIndex;
-        const cls = isCurr ? 'is-curr' : (showNextHighlight && isNxt ? 'is-nxt' : '');
-        const nameColor = isCurr ? 'var(--cyan)' : (showNextHighlight && isNxt ? 'var(--acid)' : '#F1F5F9');
-        const badge = isCurr ? '▶' : (showNextHighlight && isNxt ? 'NEXT' : `${t.bpm}`);
+        const cls = isCurr ? 'is-current' : (isNxt ? 'is-next' : '');
+        const tag = isCurr
+          ? '<span class="q-tag curr">TOCANDO</span>'
+          : (isNxt ? '<span class="q-tag next">PRÓXIMA</span>' : `<span class="mono" style="color:var(--muted);font-size:0.74rem;">${t.bpm} BPM</span>`);
         return `
-          <div class="deck-track-row ${cls}" onclick="selectAsNext(${idx})">
-            <span class="deck-track-main" style="color:${nameColor}; font-weight:${isCurr || isNxt ? '700' : '500'};">
-              ${idx + 1}. ${t.name} <span style="color:var(--muted); font-weight:400;">• ${t.artist}</span>
-            </span>
-            <span class="deck-track-bpm mono" style="color:${isCurr ? 'var(--cyan)' : (showNextHighlight && isNxt ? 'var(--acid)' : 'var(--muted)')};">${badge}</span>
+          <div class="queue-item ${cls}" onclick="selectAsNext(${idx})">
+            <div>
+              <strong style="color:${isCurr ? 'var(--cyan)' : (isNxt ? 'var(--acid)' : '#F1F5F9')}">${idx + 1}. ${t.name}</strong>
+              <span style="color:var(--muted); margin-left:6px;">— ${t.artist} (${t.bpm} BPM)</span>
+            </div>
+            <div>${tag}</div>
           </div>
         `;
       }).join('');
-
-      if (leftEl) leftEl.innerHTML = buildRows(false);
-      if (rightEl) rightEl.innerHTML = buildRows(true);
     }
 
     function updateDecksUI() {
@@ -2577,111 +2616,55 @@
     // =========================================================================
     // 5. ESPECTROGRAMA (VISUALIZER) + VU METERS SEMPRE ATIVOS
     // =========================================================================
-    (function startSpectrumLoop() {
-      const canvas = document.getElementById('visualizer');
-      const ctx = canvas.getContext('2d');
+    // 5. ROTAÇÃO CONTÍNUA DOS VINIS + VU METERS
+    // =========================================================================
+    (function startPlatterAndVuLoop() {
+      const vinylLeft = document.getElementById('vinylLeft');
+      const vinylRight = document.getElementById('vinylRight');
       const vuLSegs = document.querySelectorAll('#vuLeft .vu-seg');
       const vuRSegs = document.querySelectorAll('#vuRight .vu-seg');
-      const barCount = 72;
-      const smoothBars = new Float32Array(barCount);
-      const peakCaps = new Float32Array(barCount);
 
       function render(ts) {
         requestAnimationFrame(render);
 
-        ctx.fillStyle = '#0D1014';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const dtSec = Math.min(0.1, (ts - lastFrameMs) / 1000);
+        lastFrameMs = ts;
 
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
-        ctx.lineWidth = 1;
-        for (let y = 20; y < canvas.height; y += 22) {
-          ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(canvas.width, y);
-          ctx.stroke();
+        const currBpm = playlist[currentIndex]?.bpm || 124;
+        const nextBpm = playlist[nextIndex]?.bpm || 124;
+
+        if (!isScratching) {
+          if (isPlaying) {
+            const degPerSecA = (currBpm / 60) * 60;
+            vinylAngleA = (vinylAngleA + degPerSecA * dtSec) % 360;
+            vinylLeft.style.transform = `rotate(${vinylAngleA.toFixed(1)}deg)`;
+          }
+          if (isTransitioning) {
+            const degPerSecB = (nextBpm / 60) * 60;
+            vinylAngleB = (vinylAngleB + degPerSecB * dtSec) % 360;
+            vinylRight.style.transform = `rotate(${vinylAngleB.toFixed(1)}deg)`;
+          }
         }
 
-        ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
-        ctx.beginPath();
-        ctx.moveTo(canvas.width / 2, 0);
-        ctx.lineTo(canvas.width / 2, canvas.height);
-        ctx.stroke();
-
-        let hasLiveAudio = false;
+        let avgLevel = 0;
         if (analyser && freqData) {
           analyser.getByteFrequencyData(freqData);
           let sum = 0;
           for (let i = 0; i < freqData.length; i++) sum += freqData[i];
-          hasLiveAudio = sum > 20;
+          avgLevel = sum / freqData.length;
         }
 
-        const currBpm = playlist[currentIndex]?.bpm || 124;
         const tSec = ts / 1000;
         const beatPhase = (tSec * (currBpm / 60)) % 1;
         const kickPulse = Math.pow(1 - beatPhase, 3.2);
-        const snarePhase = (tSec * (currBpm / 120) + 0.5) % 1;
-        const snarePulse = Math.pow(1 - snarePhase, 4.0);
 
-        const barWidth = canvas.width / barCount;
-        let energySum = 0;
-
-        for (let i = 0; i < barCount; i++) {
-          let target = 0;
-
-          if (hasLiveAudio) {
-            const binIdx = Math.min(freqData.length - 1, Math.floor((i / barCount) * (freqData.length * 0.85)));
-            target = (freqData[binIdx] / 255) * (canvas.height - 10);
-          } else if (isPlaying) {
-            const norm = i / barCount;
-            const bassShape = Math.exp(-Math.pow((norm - 0.14) / 0.14, 2));
-            const midShape = Math.exp(-Math.pow((norm - 0.50) / 0.22, 2));
-            const highShape = Math.exp(-Math.pow((norm - 0.82) / 0.16, 2));
-
-            const wave1 = 0.5 + 0.5 * Math.sin(tSec * 7.5 + i * 0.45);
-            const wave2 = 0.5 + 0.5 * Math.cos(tSec * 11.2 - i * 0.65);
-            const jitter = 0.72 + 0.28 * Math.sin(tSec * 19.0 + i * 1.9);
-
-            const level =
-              bassShape * (0.28 + 0.72 * kickPulse) +
-              midShape * (0.20 + 0.55 * snarePulse + 0.25 * wave1) +
-              highShape * (0.14 + 0.45 * wave2);
-
-            const boost = isTransitioning ? 1.18 : 1.0;
-            target = Math.min(canvas.height - 10, level * jitter * boost * (canvas.height - 10));
-          } else {
-            target = 3 + 3.5 * (0.5 + 0.5 * Math.sin(tSec * 2.2 + i * 0.22));
-          }
-
-          smoothBars[i] += (target - smoothBars[i]) * 0.35;
-          if (smoothBars[i] > peakCaps[i]) {
-            peakCaps[i] = smoothBars[i];
-          } else {
-            peakCaps[i] = Math.max(smoothBars[i], peakCaps[i] - 0.75);
-          }
-
-          const h = smoothBars[i];
-          energySum += (h / (canvas.height - 10)) * 255;
-
-          const isLeftHalf = i < barCount / 2;
-          const color = isTransitioning
-            ? '#FF9100'
-            : (isLeftHalf ? '#00E5FF' : '#39FF14');
-
-          const x = i * barWidth + 2;
-          const bw = Math.max(2, barWidth - 4);
-
-          ctx.fillStyle = color;
-          ctx.fillRect(x, canvas.height - h, bw, h);
-
-          if (isPlaying || hasLiveAudio) {
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(x, Math.max(2, canvas.height - peakCaps[i] - 3), bw, 2);
-          }
+        let energy = avgLevel;
+        if (energy < 6 && (isPlaying || isScratching)) {
+          energy = (0.35 + 0.65 * kickPulse) * 145;
         }
 
-        const avg = energySum / barCount;
-        const litCount = (isPlaying || hasLiveAudio)
-          ? Math.min(16, Math.max(1, Math.round((avg / 145) * 16)))
+        const litCount = (isPlaying || isScratching || avgLevel > 6)
+          ? Math.min(16, Math.max(1, Math.round((energy / 155) * 16)))
           : 0;
 
         vuLSegs.forEach((seg, idx) => {
@@ -2691,7 +2674,7 @@
           }
         });
 
-        const litRight = isTransitioning
+        const litRight = (isTransitioning || isScratching)
           ? litCount
           : Math.max(0, litCount - (isPlaying ? 2 : 0));
 
