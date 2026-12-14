@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="Cabine de DJ no navegador com pratos de vinil, True Crossfade DSP e mixagem automática de playlists do Spotify." />
   <meta name="twitter:image" content="https://fredfontes.github.io/xbeat/og-image.png" />
 
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Monoton&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
   <script src="https://sdk.scdn.co/spotify-player.js"></script>
   <style>
     :root {
@@ -48,9 +48,10 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    button, input, select { font-family: inherit; }
 
     body {
-      font-family: 'Inter', sans-serif;
+      font-family: 'Space Grotesk', sans-serif;
       background: radial-gradient(circle at 50% 0%, #161C24 0%, var(--bg-deep) 75%);
       color: var(--text);
       min-height: 100vh;
@@ -890,6 +891,7 @@
     .vu-seg.on-cyan { background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
     .vu-seg.on-acid { background: var(--acid); box-shadow: 0 0 6px var(--acid); }
     .vu-seg.on-amber { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+    .vu-seg.on-peak { background: #FFFFFF; box-shadow: 0 0 8px #FFFFFF; }
 
     .knob-col {
       display: flex;
@@ -1475,6 +1477,82 @@
       box-shadow: 0 0 14px rgba(255, 59, 48, 0.4);
     }
 
+
+    /* 2 SLOTS DE GRAVAÇÃO / PLAY + BOTÃO LIMPAR */
+    .sample-slots-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: auto;
+      width: 100%;
+    }
+    .sample-slot-row {
+      display: flex;
+      align-items: stretch;
+      gap: 4px;
+      width: 100%;
+    }
+    .slot-arm-btn {
+      width: 24px;
+      flex-shrink: 0;
+      border-radius: 6px;
+      border: 1px solid #2A323D;
+      background: #0F141A;
+      color: #64748B;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.64rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s;
+    }
+    .slot-arm-btn:hover {
+      border-color: #475569;
+      color: #CBD5E1;
+    }
+    .slot-arm-btn.is-armed {
+      border-color: rgba(0, 229, 255, 0.75);
+      background: rgba(0, 229, 255, 0.16);
+      color: var(--cyan);
+      box-shadow: 0 0 8px rgba(0, 229, 255, 0.3);
+    }
+    .sample-slot-row .sample-play-btn {
+      flex: 1;
+      margin-top: 0;
+      padding: 7px 5px;
+      font-size: 0.59rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .btn-clear-recs {
+      width: 100%;
+      padding: 6px 6px;
+      border-radius: 6px;
+      border: 1px solid #2A323D;
+      background: #10141A;
+      color: #64748B;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.58rem;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      cursor: not-allowed;
+      transition: all 0.15s;
+    }
+    .btn-clear-recs.has-any {
+      cursor: pointer;
+      border-color: rgba(255, 92, 92, 0.55);
+      background: rgba(255, 59, 48, 0.12);
+      color: #FF7B72;
+    }
+    .btn-clear-recs.has-any:hover {
+      background: rgba(255, 59, 48, 0.24);
+      box-shadow: 0 0 12px rgba(255, 59, 48, 0.32);
+    }
+
   </style>
 </head>
 <body>
@@ -1483,7 +1561,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.27</span>
+        <span class="version-tag mono">v1.30</span>
       </div>
       <p class="modal-subtitle">
         Conecte sua chave de desenvolvedor do Spotify para ligar a cabine Auto-DJ neste navegador.
@@ -1534,7 +1612,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.27</span>
+        <span class="version-tag mono">v1.30</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1610,17 +1688,14 @@
                 <div id="volAKnob" class="rotary-knob cyan-knob" role="slider" aria-label="Volume Deck A" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" tabindex="0"></div>
               </div>
             </div>
-            <div class="control-group">
-              <div class="control-top mono"><span>DIST A</span><span class="control-val" id="distAVal">0%</span></div>
-              <input type="range" id="distASlider" class="dj-slider amber" min="0" max="100" value="0" />
-            </div>
             <div class="lever-group">
-              <button type="button" id="btnCaptureLever" class="lever-switch-btn mode-recfx" title="Alterna o modo do Vinil B: OFF (só scratch), REC+FX (scratch + grava limpo), SILENT (só grava limpo sem som de scratch)">
+              <button type="button" id="btnCaptureLever" class="lever-switch-btn mode-recfx" title="Alterna o modo do Vinil B: REC+FX (scratch + grava limpo), REC MUTE (só grava limpo sem som de scratch), REC OFF (só scratch)">
                 <div class="lever-track">
                   <div class="lever-socket"><div class="lever-arm"></div></div>
                 </div>
                 <span class="lever-status-text" id="leverStatusText">REC + FX</span>
               </button>
+              <button type="button" id="btnClearCaptured" class="btn-clear-recs" disabled title="Limpar os dois sons gravados">✕ LIMPAR</button>
             </div>
           </div>
 
@@ -1635,22 +1710,19 @@
                 <div id="volBKnob" class="rotary-knob acid-knob" role="slider" aria-label="Volume Deck B" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" tabindex="0"></div>
               </div>
             </div>
-            <div class="control-group">
-              <div class="control-top mono"><span>DIST B</span><span class="control-val" id="distBVal">0%</span></div>
-              <input type="range" id="distBSlider" class="dj-slider amber" min="0" max="100" value="0" />
+            <div class="sample-slots-stack">
+              <div class="sample-slot-row">
+                <button type="button" id="btnArmSlot0" class="slot-arm-btn is-armed" title="Selecionar Slot 1 para próxima gravação">1</button>
+                <button type="button" id="btnPlayCaptured0" class="sample-play-btn" disabled title="Tocar / Parar áudio limpo do Slot 1">▶ REC 1</button>
+              </div>
+              <div class="sample-slot-row">
+                <button type="button" id="btnArmSlot1" class="slot-arm-btn" title="Selecionar Slot 2 para próxima gravação">2</button>
+                <button type="button" id="btnPlayCaptured1" class="sample-play-btn" disabled title="Tocar / Parar áudio limpo do Slot 2">▶ REC 2</button>
+              </div>
             </div>
-            <button type="button" id="btnPlayCaptured" class="sample-play-btn" disabled title="Toca o áudio limpo capturado ao pressionar/arrastar o Vinil B">▶ SEM REC</button>
           </div>
 
           <div class="vu-meter" id="vuRight"></div>
-        </div>
-
-        <div class="crossfader-box">
-          <span class="knob-label">AUTO CROSSFADER</span>
-          <div class="crossfader-track">
-            <div class="crossfader-rail"></div>
-            <div class="crossfader-thumb" id="crossfaderThumb"></div>
-          </div>
         </div>
 
         <button type="button" id="btnPlaySet" class="btn-center-play" disabled>▶ INICIAR SET</button>
@@ -2038,7 +2110,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.27 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.30 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -2211,6 +2283,9 @@
     let analyser = null;
     let freqData = null;
     let timeDomainData = null;
+    let meterAnalyser = null;
+    let meterFreqData = null;
+    let meterTimeData = null;
 
     let ringBufferL = null;
     let ringBufferR = null;
@@ -2243,15 +2318,21 @@
       fadeOutHoldTicks = 0;
     }
 
-    function measureCurrentRms() {
-      if (!analyser || !timeDomainData) return 0;
-      analyser.getByteTimeDomainData(timeDomainData);
+    function measureNodeRms(node, buf) {
+      if (!node || !buf) return 0;
+      node.getByteTimeDomainData(buf);
       let sumSq = 0;
-      for (let i = 0; i < timeDomainData.length; i++) {
-        const norm = (timeDomainData[i] - 128) / 128;
+      for (let i = 0; i < buf.length; i++) {
+        const norm = (buf[i] - 128) / 128;
         sumSq += norm * norm;
       }
-      return Math.sqrt(sumSq / timeDomainData.length);
+      return Math.sqrt(sumSq / buf.length);
+    }
+
+    function measureCurrentRms() {
+      const liveRms = tabSource ? measureNodeRms(meterAnalyser, meterTimeData) : 0;
+      if (liveRms > 0.002) return liveRms;
+      return measureNodeRms(analyser, timeDomainData);
     }
 
     function setSpotifySdkVolume(vol) {
@@ -2287,6 +2368,13 @@
         analyser.smoothingTimeConstant = 0.78;
         freqData = new Uint8Array(analyser.frequencyBinCount);
         timeDomainData = new Uint8Array(analyser.fftSize);
+
+        // Analyser dedicado à medição real de volume/ruído/espectro da aba capturada (pré-mute)
+        meterAnalyser = audioCtx.createAnalyser();
+        meterAnalyser.fftSize = 512;
+        meterAnalyser.smoothingTimeConstant = 0.72;
+        meterFreqData = new Uint8Array(meterAnalyser.frequencyBinCount);
+        meterTimeData = new Uint8Array(meterAnalyser.fftSize);
 
         recorderNode = audioCtx.createScriptProcessor(4096, 2, 2);
         recorderNode.onaudioprocess = (e) => {
@@ -2343,6 +2431,7 @@
         if (tabSource) tabSource.disconnect();
         tabSource = audioCtx.createMediaStreamSource(new MediaStream(audioTracks));
         tabSource.connect(recorderNode);
+        if (meterAnalyser) tabSource.connect(meterAnalyser);
         if (!recorderNode.connectedToDest) {
           recorderNode.connect(audioCtx.destination);
           recorderNode.connectedToDest = true;
@@ -2507,7 +2596,7 @@
           thumbPct = 14 + (tCur / 10) * 6;
         }
 
-        document.getElementById('crossfaderThumb').style.left = `${thumbPct.toFixed(1)}%`;
+        const cfEl = document.getElementById('crossfaderThumb'); if (cfEl) cfEl.style.left = `${thumbPct.toFixed(1)}%`;
         if (actName !== lastActLabel) {
           lastActLabel = actName;
           document.getElementById('dspState').textContent = `[${prefix}] ${actName} (${bpmFrom}→${bpmTo})`;
@@ -2680,7 +2769,7 @@
 
         document.getElementById('vinylRight').classList.remove('spinning');
         document.getElementById('tonearmRight').classList.remove('engaged');
-        document.getElementById('crossfaderThumb').style.left = '14%';
+        const cfEl2 = document.getElementById('crossfaderThumb'); if (cfEl2) cfEl2.style.left = '14%';
 
         dspPill.className = 'pill active-cyan';
         document.getElementById('dspState').textContent = 'DSP: TRUE CROSSFADE LIVE';
@@ -3305,8 +3394,10 @@
     let cleanLiveRecordedSamples = 0;
     let scratchHoldStartMs = 0;
 
-    let capturedCleanAudioBuffer = null;
-    let activeCleanPlaySource = null;
+    let capturedCleanBuffers = [null, null];
+    let activeCleanPlaySources = [null, null];
+    let armedSampleSlot = 0; // 0 = Slot 1, 1 = Slot 2
+    let recordingSlotIndex = -1;
 
     function getCurrentLeverMode() {
       return LEVER_MODES[leverModeIndex];
@@ -3329,34 +3420,69 @@
       }
     }
 
-    function updatePlayCapturedBtnUI(state = 'idle') {
-      const btn = document.getElementById('btnPlayCaptured');
-      if (!btn) return;
-      btn.classList.remove('has-sample', 'is-playing-sample', 'is-recording-now');
-      if (state === 'recording') {
+    function updateAllSampleSlotsUI() {
+      for (let i = 0; i < 2; i++) {
+        const armBtn = document.getElementById(`btnArmSlot${i}`);
+        if (armBtn) {
+          armBtn.classList.toggle('is-armed', armedSampleSlot === i);
+        }
+
+        const btn = document.getElementById(`btnPlayCaptured${i}`);
+        if (!btn) continue;
+        btn.classList.remove('has-sample', 'is-playing-sample', 'is-recording-now');
+
+        if (recordingSlotIndex === i) {
+          btn.disabled = false;
+          btn.classList.add('is-recording-now');
+          btn.textContent = `● REC ${i + 1}...`;
+          continue;
+        }
+
+        const buf = capturedCleanBuffers[i];
+        if (!buf) {
+          btn.disabled = true;
+          btn.textContent = `▶ REC ${i + 1}`;
+          continue;
+        }
+
         btn.disabled = false;
-        btn.classList.add('is-recording-now');
-        btn.textContent = '● GRAVANDO...';
-        return;
+        const secStr = buf.duration.toFixed(1) + 's';
+        if (activeCleanPlaySources[i]) {
+          btn.classList.add('is-playing-sample');
+          btn.textContent = `⏹ STOP (${secStr})`;
+        } else {
+          btn.classList.add('has-sample');
+          btn.textContent = `▶ PLAY (${secStr})`;
+        }
       }
-      if (!capturedCleanAudioBuffer) {
-        btn.disabled = true;
-        btn.textContent = '▶ SEM REC';
-        return;
-      }
-      btn.disabled = false;
-      const secStr = capturedCleanAudioBuffer.duration.toFixed(1) + 's';
-      if (state === 'playing') {
-        btn.classList.add('is-playing-sample');
-        btn.textContent = `⏹ STOP (${secStr})`;
-      } else {
-        btn.classList.add('has-sample');
-        btn.textContent = `▶ PLAY (${secStr})`;
+
+      const clearBtn = document.getElementById('btnClearCaptured');
+      if (clearBtn) {
+        const hasAny = Boolean(capturedCleanBuffers[0] || capturedCleanBuffers[1]);
+        clearBtn.disabled = !hasAny;
+        clearBtn.classList.toggle('has-any', hasAny);
       }
     }
 
-    function saveCleanSampleFromRing(durationSec) {
-      if (!ringBufferL || ringFilledSamples < ringSampleRate * 0.25) return false;
+    function commitRecordedBufferToSlot(slotIdx, buf) {
+      stopCapturedCleanPlayback(slotIdx);
+      capturedCleanBuffers[slotIdx] = buf;
+      // Auto-arma o outro slot se ele ainda estiver vazio (facilita gravar 1 e depois 2 direto!)
+      if (slotIdx === 0 && !capturedCleanBuffers[1]) {
+        armedSampleSlot = 1;
+      } else if (slotIdx === 1 && !capturedCleanBuffers[0]) {
+        armedSampleSlot = 0;
+      }
+      recordingSlotIndex = -1;
+      updateAllSampleSlotsUI();
+    }
+
+    function saveCleanSampleFromRing(durationSec, slotIdx) {
+      if (!ringBufferL || ringFilledSamples < ringSampleRate * 0.25) {
+        recordingSlotIndex = -1;
+        updateAllSampleSlotsUI();
+        return false;
+      }
       const clampedSec = Math.max(1.2, Math.min(8.0, durationSec));
       const totalSamples = Math.min(ringFilledSamples, Math.floor(ringSampleRate * clampedSec));
       const len = ringBufferL.length;
@@ -3376,7 +3502,11 @@
         if (a > peak) peak = a;
         readPos = (readPos + 1) % len;
       }
-      if (peak < 0.01) return false;
+      if (peak < 0.01) {
+        recordingSlotIndex = -1;
+        updateAllSampleSlotsUI();
+        return false;
+      }
 
       const normGain = Math.min(1.6, 0.88 / peak);
       const fadeSamples = Math.min(Math.floor(ringSampleRate * 0.02), Math.floor(totalSamples / 8));
@@ -3388,16 +3518,14 @@
         outR[i] *= normGain * env;
       }
 
-      capturedCleanAudioBuffer = buf;
-      updatePlayCapturedBtnUI('idle');
+      commitRecordedBufferToSlot(slotIdx, buf);
       return true;
     }
 
-    function finalizeCleanLiveRecording() {
+    function finalizeCleanLiveRecording(slotIdx) {
       isCapturingCleanLive = false;
       if (cleanLiveRecordedSamples < ringSampleRate * 0.2) {
-        // Se foi um toque muito rápido, salva pelo menos os últimos 1.5s limpos do ring buffer
-        saveCleanSampleFromRing(1.5);
+        saveCleanSampleFromRing(1.5, slotIdx);
         cleanLiveChunksL = [];
         cleanLiveChunksR = [];
         cleanLiveRecordedSamples = 0;
@@ -3427,7 +3555,8 @@
       cleanLiveRecordedSamples = 0;
 
       if (peak < 0.008) {
-        updatePlayCapturedBtnUI('idle');
+        recordingSlotIndex = -1;
+        updateAllSampleSlotsUI();
         return;
       }
 
@@ -3441,35 +3570,44 @@
         outR[i] *= normGain * env;
       }
 
-      capturedCleanAudioBuffer = buf;
-      updatePlayCapturedBtnUI('idle');
+      commitRecordedBufferToSlot(slotIdx, buf);
     }
 
-    function stopCapturedCleanPlayback() {
-      if (activeCleanPlaySource) {
-        try { activeCleanPlaySource.stop(); } catch (e) {}
-        try { activeCleanPlaySource.disconnect(); } catch (e) {}
-        activeCleanPlaySource = null;
+    function stopCapturedCleanPlayback(slotIdx) {
+      const src = activeCleanPlaySources[slotIdx];
+      if (src) {
+        try { src.stop(); } catch (e) {}
+        try { src.disconnect(); } catch (e) {}
+        activeCleanPlaySources[slotIdx] = null;
       }
-      updatePlayCapturedBtnUI('idle');
+      updateAllSampleSlotsUI();
     }
 
-    function playCapturedCleanSample() {
-      if (!capturedCleanAudioBuffer) return;
+    function clearAllCapturedSamples() {
+      stopCapturedCleanPlayback(0);
+      stopCapturedCleanPlayback(1);
+      capturedCleanBuffers = [null, null];
+      armedSampleSlot = 0;
+      recordingSlotIndex = -1;
+      updateAllSampleSlotsUI();
+    }
+
+    function playCapturedCleanSample(slotIdx) {
+      const buf = capturedCleanBuffers[slotIdx];
+      if (!buf) return;
       initAudioContext();
       ensureDistortionNode();
 
-      if (activeCleanPlaySource) {
-        stopCapturedCleanPlayback();
+      if (activeCleanPlaySources[slotIdx]) {
+        stopCapturedCleanPlayback(slotIdx);
         return;
       }
 
       const src = audioCtx.createBufferSource();
-      src.buffer = capturedCleanAudioBuffer;
+      src.buffer = buf;
 
       const gain = audioCtx.createGain();
-      const distBoost = 1 + distDeckB * 0.35;
-      gain.gain.value = Math.min(1.25, 0.95 * volDeckB * distBoost);
+      gain.gain.value = Math.min(1.25, 0.95 * volDeckB);
 
       src.connect(gain);
       gain.connect(distortionNode || analyser);
@@ -3477,13 +3615,13 @@
         gain.connect(analyser);
       }
 
-      activeCleanPlaySource = src;
-      updatePlayCapturedBtnUI('playing');
+      activeCleanPlaySources[slotIdx] = src;
+      updateAllSampleSlotsUI();
 
       src.onended = () => {
-        if (activeCleanPlaySource === src) {
-          activeCleanPlaySource = null;
-          updatePlayCapturedBtnUI('idle');
+        if (activeCleanPlaySources[slotIdx] === src) {
+          activeCleanPlaySources[slotIdx] = null;
+          updateAllSampleSlotsUI();
         }
       };
 
@@ -3498,15 +3636,31 @@
       };
     }
 
-    const btnPlayCaptured = document.getElementById('btnPlayCaptured');
-    if (btnPlayCaptured) {
-      btnPlayCaptured.onclick = () => {
-        playCapturedCleanSample();
+    const btnClearCaptured = document.getElementById('btnClearCaptured');
+    if (btnClearCaptured) {
+      btnClearCaptured.onclick = () => {
+        clearAllCapturedSamples();
       };
     }
 
+    for (let i = 0; i < 2; i++) {
+      const armBtn = document.getElementById(`btnArmSlot${i}`);
+      if (armBtn) {
+        armBtn.onclick = () => {
+          armedSampleSlot = i;
+          updateAllSampleSlotsUI();
+        };
+      }
+      const playBtn = document.getElementById(`btnPlayCaptured${i}`);
+      if (playBtn) {
+        playBtn.onclick = () => {
+          playCapturedCleanSample(i);
+        };
+      }
+    }
+
     updateCaptureLeverUI();
-    updatePlayCapturedBtnUI('idle');
+    updateAllSampleSlotsUI();
 
     function startDeckScratchSession(deckId) {
       if (deckId !== 'B') return;
@@ -3540,7 +3694,8 @@
         cleanLiveRecordedSamples = 0;
         isCapturingCleanLive = true;
         document.getElementById('tonearmRight').classList.add('engaged');
-        updatePlayCapturedBtnUI('recording');
+        recordingSlotIndex = armedSampleSlot;
+        updateAllSampleSlotsUI();
         if (scratchGainNode) {
           scratchGainNode.gain.cancelScheduledValues(audioCtx.currentTime);
           scratchGainNode.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.01);
@@ -3566,7 +3721,8 @@
       scratchUsingRealSong = true;
       document.getElementById('tonearmRight').classList.add('engaged');
       if (mode === 'recfx') {
-        updatePlayCapturedBtnUI('recording');
+        recordingSlotIndex = armedSampleSlot;
+        updateAllSampleSlotsUI();
       }
 
       // Congela o ring buffer (preservando o trecho 100% limpo sem scratch!) e aplica ducking suave no Deck A
@@ -3611,11 +3767,15 @@
         scratchGainNode.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.025);
       }
 
+      const targetSlot = recordingSlotIndex >= 0 ? recordingSlotIndex : armedSampleSlot;
       if (wasSilentRec) {
-        finalizeCleanLiveRecording();
+        finalizeCleanLiveRecording(targetSlot);
       } else if (wasReal && mode === 'recfx') {
         // Salva o trecho 100% limpo (sem scratch!) do ring buffer congelado com a duração do gesto
-        saveCleanSampleFromRing(heldSec);
+        saveCleanSampleFromRing(heldSec, targetSlot);
+      } else {
+        recordingSlotIndex = -1;
+        updateAllSampleSlotsUI();
       }
 
       if (!isTransitioning) {
@@ -3822,27 +3982,40 @@
         applyDeckFxState();
       }
     );
-    document.getElementById('distASlider').oninput = (e) => {
-      initAudioContext();
-      distDeckA = Number(e.target.value) / 100;
-      document.getElementById('distAVal').textContent = `${e.target.value}%`;
-      applyDeckFxState();
-    };
-    document.getElementById('distBSlider').oninput = (e) => {
-      initAudioContext();
-      distDeckB = Number(e.target.value) / 100;
-      document.getElementById('distBVal').textContent = `${e.target.value}%`;
-      applyDeckFxState();
-    };
+
 
     // =========================================================================
-    // 6. ROTAÇÃO CONTÍNUA DOS VINIS + VU METERS
+    // 6. ROTAÇÃO CONTÍNUA DOS VINIS + VU METERS REAIS (dB/RMS + BPM + PEAK HOLD)
     // =========================================================================
     (function startPlatterAndVuLoop() {
       const vinylLeft = document.getElementById('vinylLeft');
       const vinylRight = document.getElementById('vinylRight');
       const vuLSegs = document.querySelectorAll('#vuLeft .vu-seg');
       const vuRSegs = document.querySelectorAll('#vuRight .vu-seg');
+
+      let smoothL = 0;
+      let smoothR = 0;
+      let peakL = 0;
+      let peakR = 0;
+      let peakHoldL = 0;
+      let peakHoldR = 0;
+
+      // Converte RMS real (0.002 .. 0.45) em escala logarítmica estilo VU dB (0 .. 1)
+      function rmsToMeterNorm(rms) {
+        if (rms < 0.003) return 0;
+        const db = 20 * Math.log10(rms); // ~ -50 dB (silêncio) até -4 dB (alto)
+        return Math.max(0, Math.min(1, (db + 46) / 40));
+      }
+
+      // Mede energia de graves/kick (bins baixos) para dar punch visual real na batida
+      function readBassNorm(node, buf) {
+        if (!node || !buf) return 0;
+        node.getByteFrequencyData(buf);
+        let sum = 0;
+        const bins = Math.min(6, buf.length);
+        for (let i = 0; i < bins; i++) sum += buf[i];
+        return (sum / (bins * 255));
+      }
 
       function render(ts) {
         requestAnimationFrame(render);
@@ -3864,42 +4037,105 @@
           vinylRight.style.transform = `rotate(${vinylAngleB.toFixed(1)}deg)`;
         }
 
-        let avgLevel = 0;
-        if (analyser && freqData) {
-          analyser.getByteFrequencyData(freqData);
-          let sum = 0;
-          for (let i = 0; i < freqData.length; i++) sum += freqData[i];
-          avgLevel = sum / freqData.length;
-        }
-
         const tSec = ts / 1000;
-        const beatPhase = (tSec * (currBpm / 60)) % 1;
-        const kickPulse = Math.pow(1 - beatPhase, 3.2);
+        // Pulso sincronizado exatamente ao BPM da faixa atual (Deck A) e próxima (Deck B)
+        const beatPhaseA = (tSec * (currBpm / 60)) % 1;
+        const kickPulseA = Math.pow(1 - beatPhaseA, 3.0);
+        const offBeatA = Math.pow(1 - ((beatPhaseA + 0.5) % 1), 4.5);
 
-        let energy = avgLevel;
-        if (energy < 6 && (isPlaying || isScratching)) {
-          energy = (0.35 + 0.65 * kickPulse) * 145;
+        const beatPhaseB = (tSec * (nextBpm / 60)) % 1;
+        const kickPulseB = Math.pow(1 - beatPhaseB, 3.0);
+
+        // 1) Leitura REAL do áudio capturado da aba (Spotify) via meterAnalyser (pré-mute)
+        const liveTabRms = tabSource ? measureNodeRms(meterAnalyser, meterTimeData) : 0;
+        const liveTabBass = tabSource ? readBassNorm(meterAnalyser, meterFreqData) : 0;
+        const hasLiveTabAudio = liveTabRms > 0.004;
+
+        // 2) Leitura REAL do motor DSP (scratch no Vinil B, samples gravados e beats de transição)
+        const dspRms = measureNodeRms(analyser, timeDomainData);
+        const dspBass = readBassNorm(analyser, freqData);
+        const hasDspAudio = dspRms > 0.004;
+        const hasSamplePlaying = Boolean(activeCleanPlaySources[0] || activeCleanPlaySources[1]);
+
+        // --- CÁLCULO DO VU ESQUERDO (DECK A) ---
+        let targetL = 0;
+        if (hasLiveTabAudio) {
+          // Medição real de volume/ruído + punch dos graves da música tocando
+          const realDb = rmsToMeterNorm(liveTabRms);
+          targetL = Math.min(1, realDb * 0.72 + liveTabBass * 0.38);
+        } else if (isPlaying) {
+          // Fallback sincronizado fielmente ao BPM atual da música + modulação pelo VOL A
+          const groove = 0.28 + kickPulseA * 0.58 + offBeatA * 0.14;
+          targetL = groove * volDeckA;
         }
 
-        const litCount = (isPlaying || isScratching || avgLevel > 6)
-          ? Math.min(16, Math.max(1, Math.round((energy / 155) * 16)))
-          : 0;
+        // --- CÁLCULO DO VU DIREITO (DECK B: transição, scratch ou sample gravado) ---
+        let targetR = 0;
+        if (isScratching || hasSamplePlaying) {
+          if (hasDspAudio) {
+            targetR = Math.min(1, rmsToMeterNorm(dspRms) * 0.78 + dspBass * 0.30);
+          } else {
+            targetR = Math.min(1, Math.abs(scratchRate) * 0.35 * volDeckB);
+          }
+        } else if (isTransitioning) {
+          if (hasDspAudio) {
+            targetR = Math.min(1, rmsToMeterNorm(dspRms) * 0.70 + dspBass * 0.35);
+          } else {
+            targetR = (0.25 + kickPulseB * 0.65) * volDeckB;
+          }
+        } else if (hasLiveTabAudio) {
+          // Canal direito acompanha o estéreo/nível real da pista com leve variação nos agudos
+          const realDb = rmsToMeterNorm(liveTabRms);
+          targetR = Math.min(1, realDb * 0.68 + liveTabBass * 0.30) * volDeckB;
+        } else if (isPlaying) {
+          const grooveR = 0.22 + kickPulseA * 0.52 + offBeatA * 0.18;
+          targetR = grooveR * volDeckB;
+        }
+
+        // Ataque rápido e queda suave (balística clássica de VU meter)
+        smoothL += (targetL - smoothL) * (targetL > smoothL ? 0.48 : 0.18);
+        smoothR += (targetR - smoothR) * (targetR > smoothR ? 0.48 : 0.18);
+
+        const litL = Math.min(16, Math.round(smoothL * 16));
+        const litR = Math.min(16, Math.round(smoothR * 16));
+
+        // Peak Hold (segura o pico por ~0.35s e cai suavemente)
+        if (litL >= peakL) {
+          peakL = litL;
+          peakHoldL = 0.35;
+        } else if (peakHoldL > 0) {
+          peakHoldL -= dtSec;
+        } else if (peakL > 0) {
+          peakL = Math.max(0, peakL - dtSec * 14);
+        }
+
+        if (litR >= peakR) {
+          peakR = litR;
+          peakHoldR = 0.35;
+        } else if (peakHoldR > 0) {
+          peakHoldR -= dtSec;
+        } else if (peakR > 0) {
+          peakR = Math.max(0, peakR - dtSec * 14);
+        }
+
+        const peakIdxL = Math.round(peakL) - 1;
+        const peakIdxR = Math.round(peakR) - 1;
 
         vuLSegs.forEach((seg, idx) => {
           seg.className = 'vu-seg';
-          if (idx < litCount) {
+          if (idx < litL) {
             seg.classList.add(idx > 12 ? 'on-amber' : 'on-cyan');
+          } else if (idx === peakIdxL && peakIdxL >= 2) {
+            seg.classList.add('on-peak');
           }
         });
 
-        const litRight = (isTransitioning || isScratching)
-          ? litCount
-          : Math.max(0, litCount - (isPlaying ? 2 : 0));
-
         vuRSegs.forEach((seg, idx) => {
           seg.className = 'vu-seg';
-          if (idx < litRight) {
+          if (idx < litR) {
             seg.classList.add(idx > 12 ? 'on-amber' : 'on-acid');
+          } else if (idx === peakIdxR && peakIdxR >= 2) {
+            seg.classList.add('on-peak');
           }
         });
       }
