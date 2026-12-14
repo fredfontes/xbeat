@@ -976,6 +976,25 @@
       box-shadow: 0 2px 8px rgba(0,0,0,0.8);
     }
 
+
+    .btn-center-play {
+      width: 100%;
+      background: rgba(0, 229, 255, 0.14);
+      border: 2px solid var(--cyan);
+      color: var(--cyan);
+      padding: 10px 10px;
+      border-radius: 8px;
+      font-weight: 800;
+      font-size: 0.76rem;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 0 16px rgba(0, 229, 255, 0.22);
+      transition: all 0.15s;
+    }
+    .btn-center-play:hover { background: var(--cyan); color: #051318; box-shadow: 0 0 22px var(--cyan-glow); }
+    .btn-center-play:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+
     .btn-trigger {
       width: 100%;
       background: rgba(255, 145, 0, 0.14);
@@ -1190,7 +1209,7 @@
       <!-- LEFT DECK (CURRENT TRACK - CYAN) -->
       <section class="deck-panel">
         <div class="deck-header">
-          <span class="deck-label">DECK A • TOCANDO AGORA</span>
+          <span class="deck-label" style="color: var(--cyan);">DECK A • PLAYING</span>
           <span class="screw"></span>
         </div>
 
@@ -1200,7 +1219,6 @@
             <div class="vinyl" id="vinylLeft"></div>
 
             <div class="vinyl-overlay">
-              <span class="deck-status-tag cyan">DECK A • PLAYING</span>
               <div class="track-name" id="nowTitle">Nenhuma faixa</div>
               <div class="track-artist" id="nowArtist">Carregue uma playlist</div>
 
@@ -1257,13 +1275,14 @@
           </div>
         </div>
 
+        <button type="button" id="btnPlaySet" class="btn-center-play" disabled>▶ INICIAR SET</button>
         <button id="btnForceMix" class="btn-trigger" disabled>⚡ FORÇAR TRANSIÇÃO (30s)</button>
       </section>
 
       <!-- RIGHT DECK (NEXT TRACK - ACID GREEN) -->
       <section class="deck-panel">
         <div class="deck-header">
-          <span class="deck-label">DECK B • PRÓXIMA FAIXA</span>
+          <span class="deck-label" style="color: var(--acid);">DECK B • CUED NEXT</span>
           <span class="screw"></span>
         </div>
 
@@ -1273,7 +1292,6 @@
             <div class="vinyl" id="vinylRight"></div>
 
             <div class="vinyl-overlay">
-              <span class="deck-status-tag acid">DECK B • CUED NEXT</span>
               <div class="track-name" id="nextTitle">—</div>
               <div class="track-artist" id="nextArtist">—</div>
 
@@ -1303,10 +1321,7 @@
     <section class="queue-card">
       <div class="queue-header">
         <span>FILA DA PLAYLIST (<span id="trackCount">0</span> FAIXAS)</span>
-        <div style="display:flex; align-items:center; gap:10px;">
-          <span class="mono" id="nextDeltaLabel" style="color:var(--muted); font-size:0.72rem;">--</span>
-          <button type="button" id="btnPlaySet" class="deck-play-pill" disabled>▶ INICIAR SET</button>
-        </div>
+        <span class="mono" id="nextDeltaLabel" style="color:var(--muted); font-size:0.72rem;">--</span>
       </div>
       <div class="queue-list" id="playlistContainer">
         <div class="queue-item" style="color: var(--muted); cursor: default;">Selecione uma playlist acima ou clique em "Set Demo".</div>
@@ -2013,6 +2028,15 @@
     // - ATO 3 (20s -> 30s):  Reforça o Beat & Groove da Música 2 no BPM final
     //                        enquanto conclui o fade-in até 100% e entrega a pista.
     // =========================================================================
+    // =========================================================================
+    // TRANSIÇÃO INTERCALADA DE 30s (3 ATOS DE 10s):
+    // - 0s -> 10s:   Beats da Música A mais fortes e altos + Música A em 100%.
+    // - 10s -> 20s:  Beat transitório no meio (pulso neutro + rampa de BPM),
+    //                enquanto Música A inicia fade-out suave e Música B começa a
+    //                entrar em fade-in intercalado por cima.
+    // - 20s -> 30s:  Beats da Música B mais presentes e altos + fade-in da
+    //                Música B concluindo até 100% sobre o fade-out final da A.
+    // =========================================================================
     function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = 30, reason = 'AUTO') {
       initAudioContext();
       if (activeFadeInterval) clearInterval(activeFadeInterval);
@@ -2036,78 +2060,64 @@
       document.getElementById('vinylRight').classList.add('spinning');
       document.getElementById('tonearmRight').classList.add('engaged');
 
-      // Congela o ring buffer para ter o loop/cauda da Música 1 disponível nos Atos 1 e 2
+      // Congela o ring buffer para manter a cauda/loop intercalado da Música A (10s -> 24s)
       isRecordingRing = false;
       const capturedTailSrc = createOutgoingTailSource(bpmFrom);
 
-      let switchedToTrack2 = false;
+      let startedTrackB = false;
       let lastActLabel = '';
 
       // -----------------------------------------------------------------------
-      // A) LOOP / CAUDA DA MÚSICA 1 (Ato 1 reforça o groove; Ato 2 faz fade-out)
+      // A) FAIXA A EM LOOP/CAUDA INTERCALADA (10s -> 24s em fade-out gradual)
+      //    Permite que Faixa A e Faixa B soem intercaladas durante o cross
       // -----------------------------------------------------------------------
       if (capturedTailSrc) {
         const tailFilter = audioCtx.createBiquadFilter();
         tailFilter.type = 'lowpass';
-        tailFilter.frequency.setValueAtTime(16000, now);
-        tailFilter.frequency.setValueAtTime(16000, now + act1EndSec);
-        tailFilter.frequency.exponentialRampToValueAtTime(240, now + act2EndSec);
-
-        const tailDelay = audioCtx.createDelay(2.0);
-        tailDelay.delayTime.setValueAtTime((60 / (bpmFrom || 124)) * 0.75, now);
-        const tailDelayGain = audioCtx.createGain();
-        tailDelayGain.gain.setValueAtTime(0.0, now);
-        tailDelayGain.gain.setValueAtTime(0.04, now + act1EndSec);
-        tailDelayGain.gain.linearRampToValueAtTime(0.32, now + act1EndSec + 5);
-        tailDelayGain.gain.linearRampToValueAtTime(0.0, now + act2EndSec);
+        tailFilter.frequency.setValueAtTime(15000, now + act1EndSec);
+        tailFilter.frequency.exponentialRampToValueAtTime(320, now + 24.5);
 
         const tailGain = audioCtx.createGain();
         tailGain.gain.setValueAtTime(0.0001, now);
-        tailGain.gain.linearRampToValueAtTime(0.55, now + 1.2);
-        tailGain.gain.setValueAtTime(0.55, now + act1EndSec);
-        tailGain.gain.linearRampToValueAtTime(0.18, now + act1EndSec + 5.5);
-        tailGain.gain.exponentialRampToValueAtTime(0.0001, now + act2EndSec);
+        tailGain.gain.setValueAtTime(0.0001, now + act1EndSec - 0.1);
+        tailGain.gain.linearRampToValueAtTime(0.68, now + act1EndSec + 0.6);
+        tailGain.gain.linearRampToValueAtTime(0.32, now + act2EndSec);
+        tailGain.gain.exponentialRampToValueAtTime(0.0001, now + 24.5);
 
         capturedTailSrc.connect(tailFilter);
         tailFilter.connect(tailGain);
-        tailFilter.connect(tailDelay);
-        tailDelay.connect(tailDelayGain);
-        tailDelayGain.connect(tailDelay);
-        tailDelayGain.connect(tailGain);
         tailGain.connect(analyser);
 
-        capturedTailSrc.start(now);
-        capturedTailSrc.stop(now + act2EndSec + 0.1);
+        capturedTailSrc.start(now + Math.max(0, act1EndSec - 0.1));
+        capturedTailSrc.stop(now + 24.6);
       }
 
       // -----------------------------------------------------------------------
-      // B) CONTROLE DE VOLUME (FADE-OUT FAIXA 1 -> TROCA NO ATO 2 -> FADE-IN FAIXA 2)
+      // B) FADE-OUT INTERCALADO DA FAIXA A (10s -> 22s) + FADE-IN DA FAIXA B (14s -> 30s)
       // -----------------------------------------------------------------------
       const startMs = performance.now();
-      const act1Ms = act1EndSec * 1000;   // 10000ms
-      const act2Ms = act2EndSec * 1000;   // 20000ms
-      const totalMs = totalSec * 1000;    // 30000ms
-      const switchMs = act1Ms + 1200;     // 11.2s: troca a faixa no meio do Ato 2
-      const fadeInStartMs = switchMs + 450;
+      const act1Ms = act1EndSec * 1000;     // 10000ms
+      const act2Ms = act2EndSec * 1000;     // 20000ms
+      const totalMs = totalSec * 1000;      // 30000ms
+      const fadeOutEndMs = 22000;           // Faixa A termina seu fade-out aos 22s
+      const trackBStartMs = 14000;          // Faixa B entra em fade-in aos 14s (intercalando com A!)
 
       activeFadeInterval = setInterval(() => {
         const elapsedMs = performance.now() - startMs;
         const tCur = Math.min(totalSec, elapsedMs / 1000);
 
-        // Atualiza indicador de ato no badge DSP e crossfader
-        let actName = 'ATO 1/3 • BEAT MÚSICA 1';
+        let actName = '0-10s • BEAT MÚSICA A (FORTE)';
         let thumbPct = 14;
         if (tCur >= act1EndSec && tCur < act2EndSec) {
-          actName = 'ATO 2/3 • TRANSIÇÃO CROSS';
+          actName = '10-20s • BEAT TRANSITÓRIO + CROSS';
           const p2 = (tCur - act1EndSec) / 10;
-          thumbPct = 14 + p2 * 56;
+          thumbPct = 14 + p2 * 48;
         } else if (tCur >= act2EndSec) {
-          actName = 'ATO 3/3 • BEAT MÚSICA 2';
+          actName = '20-30s • BEAT MÚSICA B (FORTE)';
           const p3 = Math.min(1, (tCur - act2EndSec) / 10);
-          thumbPct = 70 + p3 * 16;
+          thumbPct = 62 + p3 * 24;
         } else {
-          const p1 = tCur / 10;
-          thumbPct = 14 + p1 * 8;
+          thumbPct = 14 + (tCur / 10) * 6;
         }
 
         document.getElementById('crossfaderThumb').style.left = `${thumbPct.toFixed(1)}%`;
@@ -2116,28 +2126,32 @@
           document.getElementById('dspState').textContent = `[${prefix}] ${actName} (${bpmFrom}→${bpmTo})`;
         }
 
-        if (elapsedMs < switchMs) {
-          // No Ato 1 fica em 100%; no início do Ato 2 faz fade-out suave até ~4%
-          let volOut = 1.0;
-          if (elapsedMs > act1Ms) {
-            const pOut = (elapsedMs - act1Ms) / (switchMs - act1Ms);
-            volOut = Math.max(0.04, Math.cos(pOut * Math.PI * 0.48));
-          }
-          setSpotifySdkVolume(volOut);
+        if (elapsedMs < act1Ms) {
+          // 0s -> 10s: Música A cheia (100%)
+          setSpotifySdkVolume(1.0);
           if (isSimulating || !webDeviceId) {
-            tabMasterGain.gain.setTargetAtTime(volOut, audioCtx.currentTime, 0.06);
+            tabMasterGain.gain.setTargetAtTime(1.0, audioCtx.currentTime, 0.05);
           }
-        } else if (!switchedToTrack2) {
-          switchedToTrack2 = true;
-          setSpotifySdkVolume(0.03);
+        } else if (elapsedMs < trackBStartMs) {
+          // 10s -> 14s: Música A inicia fade-out suave (100% -> 28%)
+          const pOut1 = (elapsedMs - act1Ms) / (trackBStartMs - act1Ms);
+          const volOut1 = 1.0 - pOut1 * 0.72;
+          setSpotifySdkVolume(volOut1);
           if (isSimulating || !webDeviceId) {
-            tabMasterGain.gain.setTargetAtTime(0.03, audioCtx.currentTime, 0.05);
+            tabMasterGain.gain.setTargetAtTime(volOut1, audioCtx.currentTime, 0.06);
+          }
+        } else if (!startedTrackB) {
+          // 14s: Dispara a Música B em fade-in intercalado (começando suave em 18%)
+          startedTrackB = true;
+          setSpotifySdkVolume(0.18);
+          if (isSimulating || !webDeviceId) {
+            tabMasterGain.gain.setTargetAtTime(0.18, audioCtx.currentTime, 0.06);
           }
           advanceToNextTrack();
-        } else if (elapsedMs >= fadeInStartMs) {
-          // Fade-in da Música 2 ao longo do restante do Ato 2 e Ato 3 até 100%
-          const pIn = Math.min(1, (elapsedMs - fadeInStartMs) / (totalMs - fadeInStartMs));
-          const volIn = 0.03 + Math.sin(pIn * Math.PI * 0.5) * 0.97;
+        } else {
+          // 14s -> 30s: Fade-in progressivo da Música B (18% -> 100%)
+          const pIn = Math.min(1, (elapsedMs - trackBStartMs) / (totalMs - trackBStartMs));
+          const volIn = 0.18 + Math.pow(pIn, 0.85) * 0.82;
           setSpotifySdkVolume(volIn);
           if (isSimulating || !webDeviceId) {
             tabMasterGain.gain.setTargetAtTime(volIn, audioCtx.currentTime, 0.06);
@@ -2146,13 +2160,13 @@
       }, 80);
 
       // -----------------------------------------------------------------------
-      // C) SEQUENCIADOR DE BEATS & GROOVES EM 3 ATOS DE 10s:
-      //    - Ato 1 (0-10s):   Reforça o Beat da Música 1 (kick + bassline + hat)
-      //    - Ato 2 (10-20s):  Transição / rampa de BPM + pulso neutro de ponte
-      //    - Ato 3 (20-30s):  Reforça o Beat da Música 2 (kick + bassline + hat)
+      // C) SEQUENCIADOR DE BEATS (3 ATOS DE 10s):
+      //    - 0s -> 10s:   Beats da 1ª música MAIS FORTES E MAIS ALTOS (BPM 1 + grave 1)
+      //    - 10s -> 20s:  Beat TRANSITÓRIO (pulso neutro + rampa de BPM)
+      //    - 20s -> 30s:  Beats da próxima música MAIS PRESENTES E ALTOS (BPM 2 + grave 2)
       // -----------------------------------------------------------------------
-      const outgoingKickHz = extractedBeatProfile.kickFreqHz || 56;
-      const incomingKickHz = 46 + ((nextIndex * 11 + bpmTo) % 24);
+      const outgoingKickHz = extractedBeatProfile.kickFreqHz || 58;
+      const incomingKickHz = 48 + ((nextIndex * 13 + bpmTo) % 24);
       const neutralKickHz = 54;
 
       const bufferSize = audioCtx.sampleRate * totalSec;
@@ -2168,53 +2182,52 @@
         const relSec = t - now;
         let currentBpm;
         let activeHz;
-        let grooveGainScale;
-        let includeBassline = true;
+        let beatLoudness;
+        let includeBassGroove = true;
 
         if (relSec < act1EndSec) {
-          // ATO 1 (0s - 10s): Beat reforçado da Música 1
+          // ATO 1 (0s - 10s): Beats da 1ª música mais fortes e mais altos
           currentBpm = bpmFrom;
           activeHz = outgoingKickHz;
-          grooveGainScale = 0.72;
-          includeBassline = true;
+          beatLoudness = 1.0;
+          includeBassGroove = true;
         } else if (relSec < act2EndSec) {
-          // ATO 2 (10s - 20s): Transição de 10s (rampa de BPM + beat neutro de ponte)
+          // ATO 2 (10s - 20s): Beat transitório no meio
           const p2 = (relSec - act1EndSec) / 10;
           currentBpm = bpmFrom + (bpmTo - bpmFrom) * p2;
-          const neutralMix = Math.sin(p2 * Math.PI) * plan.neutralRatio;
+          const neutralMix = 0.65 + 0.35 * Math.sin(p2 * Math.PI);
           const baseBlend = outgoingKickHz * (1 - p2) + incomingKickHz * p2;
           activeHz = baseBlend * (1 - neutralMix) + neutralKickHz * neutralMix;
-          grooveGainScale = 0.85;
-          includeBassline = absDiff <= 18;
+          beatLoudness = 0.68;
+          includeBassGroove = absDiff <= 18;
         } else {
-          // ATO 3 (20s - 30s): Beat reforçado da Música 2 no BPM final
+          // ATO 3 (20s - 30s): Beats da próxima música mais presentes e mais altos
           const p3 = (relSec - act2EndSec) / 10;
           currentBpm = bpmTo;
           activeHz = incomingKickHz;
-          // Vai diminuindo o reforço sintético no fim do Ato 3 enquanto a Música 2 assume 100%
-          grooveGainScale = 0.75 * (1 - p3 * 0.75);
-          includeBassline = true;
+          beatLoudness = 1.05 - p3 * 0.25;
+          includeBassGroove = true;
         }
 
         const stepSec = 60 / Math.max(60, currentBpm);
 
-        // 1. Kick / Bumbo encorpado
+        // Kick principal
         const kickOsc = audioCtx.createOscillator();
         const kickGain = audioCtx.createGain();
         kickOsc.type = 'sine';
-        kickOsc.frequency.setValueAtTime(Math.min(148, activeHz * 2.15), t);
+        kickOsc.frequency.setValueAtTime(Math.min(152, activeHz * 2.2), t);
         kickOsc.frequency.exponentialRampToValueAtTime(Math.max(34, activeHz), t + 0.13);
 
-        kickGain.gain.setValueAtTime(Math.max(0.05, 0.56 * grooveGainScale), t);
-        kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+        kickGain.gain.setValueAtTime(Math.min(0.85, 0.72 * beatLoudness), t);
+        kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
 
         kickOsc.connect(kickGain);
         kickGain.connect(analyser);
         kickOsc.start(t);
-        kickOsc.stop(t + 0.25);
+        kickOsc.stop(t + 0.26);
 
-        // 2. Groove de Bassline em oitava/quinta no contra-tempo (estilo DJ clássico de pista)
-        if (includeBassline) {
+        // Groove de grave no contra-tempo
+        if (includeBassGroove) {
           const bassTime = t + stepSec * 0.5;
           if (bassTime < endTime) {
             const bassOsc = audioCtx.createOscillator();
@@ -2222,14 +2235,13 @@
             const bassGain = audioCtx.createGain();
 
             const isAccent = beatIdx % 2 === 1;
-            const noteFreq = isAccent ? activeHz * 1.5 : activeHz;
             bassOsc.type = 'sawtooth';
-            bassOsc.frequency.setValueAtTime(noteFreq, bassTime);
+            bassOsc.frequency.setValueAtTime(isAccent ? activeHz * 1.5 : activeHz, bassTime);
 
             bassFilter.type = 'lowpass';
-            bassFilter.frequency.setValueAtTime(isAccent ? 460 : 300, bassTime);
+            bassFilter.frequency.setValueAtTime(isAccent ? 480 : 310, bassTime);
 
-            bassGain.gain.setValueAtTime(Math.max(0.02, 0.22 * grooveGainScale), bassTime);
+            bassGain.gain.setValueAtTime(Math.min(0.45, 0.30 * beatLoudness), bassTime);
             bassGain.gain.exponentialRampToValueAtTime(0.001, bassTime + stepSec * 0.42);
 
             bassOsc.connect(bassFilter);
@@ -2240,7 +2252,7 @@
           }
         }
 
-        // 3. Hi-Hat de groove (8th/16th sutil sem som de vento)
+        // Hi-hat de pulso
         const hatTime = t + stepSec * 0.5;
         if (hatTime < endTime) {
           const hatSrc = audioCtx.createBufferSource();
@@ -2249,8 +2261,8 @@
           hatFilter.type = 'highpass';
           hatFilter.frequency.value = 8400;
           const hatGain = audioCtx.createGain();
-          const hatVol = Math.max(0.01, (0.05 + extractedBeatProfile.brightness * 0.06) * grooveGainScale);
-          hatGain.gain.setValueAtTime(hatVol, hatTime);
+          const hatVol = (0.06 + extractedBeatProfile.brightness * 0.06) * beatLoudness;
+          hatGain.gain.setValueAtTime(Math.max(0.005, hatVol), hatTime);
           hatGain.gain.exponentialRampToValueAtTime(0.0001, hatTime + 0.05);
           hatSrc.connect(hatFilter);
           hatFilter.connect(hatGain);
@@ -2262,7 +2274,6 @@
         beatIdx++;
       }
 
-      // Finaliza os 30s e retorna ao controle normal
       setTimeout(() => {
         if (activeFadeInterval) {
           clearInterval(activeFadeInterval);
