@@ -207,7 +207,7 @@
     </div>
 
     <div class="card">
-      <div class="card-title">Motor de Mixagem Automática (Zero-Config)</div>
+      <div class="card-title">Motor de Mixagem Automática (Zero-Config • True Crossfade)</div>
       <div class="grid-2">
         <div class="deck active" id="deckCurrent">
           <div class="card-title" style="margin-bottom: 2px;">Tocando Agora</div>
@@ -234,7 +234,7 @@
       <div class="input-row" style="margin-top: 14px; justify-content: space-between; align-items: center;">
         <div class="input-row">
           <button id="btnPlaySet" disabled>▶ Iniciar Set Automático</button>
-          <button id="btnForceMix" class="warning" disabled>⚡ Testar Transição Agora (12s)</button>
+          <button id="btnForceMix" class="warning" disabled>⚡ Testar Crossfade Agora (12s)</button>
         </div>
         <span class="badge mono" id="dspState">DSP: STANDBY</span>
       </div>
@@ -248,14 +248,11 @@
     </div>
 
     <footer>
-      xbeat PWA • Spotify Web Playback SDK + Web Audio DSP • BPM via ReccoBeats, AcousticBrainz &amp; Sonovault
+      xbeat PWA • Spotify Web Playback SDK + True Crossfade DSP • BPM via ReccoBeats, AcousticBrainz &amp; Sonovault
     </footer>
   </div>
 
   <script>
-    // =========================================================================
-    // DETECÇÃO DE NAVEGADOR (AVISO PARA SAFARI)
-    // =========================================================================
     const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
     if (isSafari) {
       const warn = document.getElementById('browserWarning');
@@ -326,7 +323,7 @@
     };
 
     // =========================================================================
-    // SPOTIFY WEB PLAYBACK SDK (TOCA DIRETO NESTA ABA DO NAVEGADOR)
+    // SPOTIFY WEB PLAYBACK SDK
     // =========================================================================
     let spotifyPlayer = null;
     let webDeviceId = null;
@@ -341,7 +338,7 @@
       spotifyPlayer = new Spotify.Player({
         name: 'xbeat Auto-DJ Web Player',
         getOAuthToken: cb => { cb(localStorage.getItem('xbeat_token')); },
-        volume: 0.9
+        volume: 1.0
       });
 
       spotifyPlayer.addListener('ready', ({ device_id }) => {
@@ -435,7 +432,7 @@
     };
 
     // =========================================================================
-    // 2. RESOLUÇÃO DE BPM EM CASCATA (RECCOBEATS -> SONOVAULT -> ACOUSTICBRAINZ)
+    // 2. RESOLUÇÃO DE BPM EM CASCATA
     // =========================================================================
     const bpmCache = JSON.parse(localStorage.getItem('xbeat_bpm_cache') || '{}');
 
@@ -564,7 +561,7 @@
     }
 
     // =========================================================================
-    // 3. MOTOR WEB AUDIO API (TAB AUDIO + DSP + TRANSIÇÕES PROCEDURAIS)
+    // 3. MOTOR WEB AUDIO API (TRUE CROSSFADE COM BUFFER RING + FADE OUT / IN)
     // =========================================================================
     let audioCtx = null;
     let tabSource = null;
@@ -573,8 +570,18 @@
     let tabDelayGain = null;
     let tabMasterGain = null;
     let analyser = null;
+
+    // Buffer circular contínuo de 16 segundos para capturar a cauda da Faixa 1
+    // e sobrepor com Fade-Out enquanto a Faixa 2 entra com Fade-In!
+    let ringBufferL = null;
+    let ringBufferR = null;
+    let ringWritePos = 0;
+    let ringSampleRate = 44100;
+    let recorderNode = null;
+
     let isSimulating = false;
     let simOscInterval = null;
+    let simOscIntervalNext = null;
 
     let playlist = [];
     let currentIndex = 0;
@@ -587,6 +594,11 @@
     function initAudioContext() {
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        ringSampleRate = audioCtx.sampleRate;
+        const maxRingSamples = ringSampleRate * 16;
+        ringBufferL = new Float32Array(maxRingSamples);
+        ringBufferR = new Float32Array(maxRingSamples);
+
         tabFilter = audioCtx.createBiquadFilter();
         tabFilter.type = 'lowpass';
         tabFilter.frequency.value = 20000;
@@ -602,6 +614,22 @@
         analyser = audioCtx.createAnalyser();
         analyser.fftSize = 128;
 
+        // Nó gravador passivo que alimenta o ring buffer com os últimos 16s da faixa atual
+        recorderNode = audioCtx.createScriptProcessor(4096, 2, 2);
+        recorderNode.onaudioprocess = (e) => {
+          const inL = e.inputBuffer.getChannelData(0);
+          const inR = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : inL;
+          const len = ringBufferL.length;
+          for (let i = 0; i < inL.length; i++) {
+            ringBufferL[ringWritePos] = inL[i];
+            ringBufferR[ringWritePos] = inR[i];
+            ringWritePos = (ringWritePos + 1) % len;
+          }
+        };
+
+        // Roteamento:
+        // Entrada -> recorderNode (grava últimos 16s limpos)
+        // Entrada -> tabFilter -> tabMasterGain -> analyser -> destino
         tabFilter.connect(tabMasterGain);
         tabFilter.connect(tabDelay);
         tabDelay.connect(tabDelayGain);
@@ -628,14 +656,17 @@
         });
         const audioTracks = stream.getAudioTracks();
         if (audioTracks.length === 0) {
-          alert('Marque a opção "Compartilhar áudio da guia" ao selecionar esta aba (ou a aba do Spotify).');
+          alert('Marque a opção "Compartilhar áudio da guia" ao selecionar esta aba.');
           return;
         }
         stream.getVideoTracks().forEach(t => t.stop());
 
         if (tabSource) tabSource.disconnect();
         tabSource = audioCtx.createMediaStreamSource(new MediaStream(audioTracks));
+        tabSource.connect(recorderNode);
+        recorderNode.connect(audioCtx.destination); // Mantém o ScriptProcessor ativo sem duplicar som (saída é silêncio)
         tabSource.connect(tabFilter);
+
         isSimulating = false;
         document.getElementById('btnCapture').textContent = '✓ Áudio Capturado';
         document.getElementById('btnCapture').style.background = 'var(--success)';
@@ -645,25 +676,88 @@
       }
     };
 
+    // Extrai os últimos N segundos do Ring Buffer da Faixa 1 para tocar como cauda com Fade-Out
+    function createOutgoingTailSource(tailSec) {
+      const totalSamples = Math.min(ringBufferL.length, Math.floor(ringSampleRate * tailSec));
+      const tailBuffer = audioCtx.createBuffer(2, totalSamples, ringSampleRate);
+      const outL = tailBuffer.getChannelData(0);
+      const outR = tailBuffer.getChannelData(1);
+      const len = ringBufferL.length;
+
+      let readPos = (ringWritePos - totalSamples + len) % len;
+      for (let i = 0; i < totalSamples; i++) {
+        outL[i] = ringBufferL[readPos];
+        outR[i] = ringBufferR[readPos];
+        readPos = (readPos + 1) % len;
+      }
+
+      const src = audioCtx.createBufferSource();
+      src.buffer = tailBuffer;
+      // Faz loop suave caso a cauda capturada seja menor que o tempo total do crossfade
+      src.loop = true;
+      return src;
+    }
+
+    // TRUE CROSSFADE:
+    // 1) A cauda da Faixa 1 continua tocando em paralelo e faz FADE-OUT gradual com filtro Low-Pass + Echo
+    // 2) A Faixa 2 começa IMEDIATAMENTE por cima fazendo FADE-IN gradual (0% -> 100%)
+    // 3) No meio do crossfade, o sintetizador de bridge (kick + riser) costura os dois BPMs
     function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = 10) {
       initAudioContext();
       const now = audioCtx.currentTime;
       const diff = Math.abs(bpmTo - bpmFrom);
-      const mode = diff > 16 ? 'AMBIENT WASH + ECHO' : 'GROOVE BRIDGE + RISER';
+      const mode = diff > 16 ? 'CROSSFADE + AMBIENT ECHO' : 'CROSSFADE + GROOVE BRIDGE';
 
       document.getElementById('dspState').textContent = `DSP: ${mode} (${bpmFrom}→${bpmTo} BPM)`;
       document.getElementById('dspState').style.background = '#FFEDD5';
       document.getElementById('dspState').style.color = '#C2410C';
 
-      const beatSec = 60 / bpmFrom;
-      tabDelay.delayTime.setValueAtTime(beatSec * 0.75, now);
-      tabFilter.frequency.setValueAtTime(20000, now);
-      tabFilter.frequency.exponentialRampToValueAtTime(320, now + durationSec * 0.65);
-      tabDelayGain.gain.setValueAtTime(0.0, now);
-      tabDelayGain.gain.linearRampToValueAtTime(0.45, now + durationSec * 0.5);
-      tabMasterGain.gain.setValueAtTime(1.0, now);
-      tabMasterGain.gain.linearRampToValueAtTime(0.15, now + durationSec * 0.75);
+      // --- A) DECK SAINDO (FAIXA 1): Continua tocando em paralelo e faz FADE-OUT ---
+      const outgoingSrc = createOutgoingTailSource(Math.min(8, durationSec));
+      const outgoingFilter = audioCtx.createBiquadFilter();
+      outgoingFilter.type = 'lowpass';
+      outgoingFilter.frequency.setValueAtTime(18000, now);
+      outgoingFilter.frequency.exponentialRampToValueAtTime(280, now + durationSec);
 
+      const outgoingDelay = audioCtx.createDelay(2.0);
+      outgoingDelay.delayTime.setValueAtTime((60 / bpmFrom) * 0.75, now);
+      const outgoingDelayGain = audioCtx.createGain();
+      outgoingDelayGain.gain.setValueAtTime(0.05, now);
+      outgoingDelayGain.gain.linearRampToValueAtTime(0.38, now + durationSec * 0.5);
+      outgoingDelayGain.gain.linearRampToValueAtTime(0.0, now + durationSec);
+
+      const outgoingGain = audioCtx.createGain();
+      // Começa em 1.0 (sem corte abrupto!) e desce suavemente até 0.0
+      outgoingGain.gain.setValueAtTime(1.0, now);
+      outgoingGain.gain.linearRampToValueAtTime(0.55, now + durationSec * 0.45);
+      outgoingGain.gain.linearRampToValueAtTime(0.0001, now + durationSec);
+
+      outgoingSrc.connect(outgoingFilter);
+      outgoingFilter.connect(outgoingGain);
+      outgoingFilter.connect(outgoingDelay);
+      outgoingDelay.connect(outgoingDelayGain);
+      outgoingDelayGain.connect(outgoingDelay);
+      outgoingDelayGain.connect(outgoingGain);
+      outgoingGain.connect(analyser);
+
+      outgoingSrc.start(now);
+      outgoingSrc.stop(now + durationSec + 0.1);
+
+      // --- B) DECK ENTRANDO (FAIXA 2): Inicia IMEDIATAMENTE com FADE-IN por cima ---
+      tabFilter.frequency.cancelScheduledValues(now);
+      tabFilter.frequency.setValueAtTime(600, now);
+      tabFilter.frequency.exponentialRampToValueAtTime(20000, now + durationSec * 0.85);
+
+      tabMasterGain.gain.cancelScheduledValues(now);
+      tabMasterGain.gain.setValueAtTime(0.001, now);
+      // Sobe suavemente enquanto a Faixa 1 ainda está tocando por baixo
+      tabMasterGain.gain.linearRampToValueAtTime(0.45, now + durationSec * 0.45);
+      tabMasterGain.gain.linearRampToValueAtTime(1.0, now + durationSec);
+
+      // Dispara a Faixa 2 imediatamente no Spotify / Demo para tocarem sobrepostas!
+      advanceToNextTrack();
+
+      // --- C) PONTE RÍTMICA (CROSS / RISER + KICK) COSTURANDO AS DUAS FAIXAS ---
       const bufferSize = audioCtx.sampleRate * durationSec;
       const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const output = noiseBuffer.getChannelData(0);
@@ -674,14 +768,14 @@
 
       const riserFilter = audioCtx.createBiquadFilter();
       riserFilter.type = 'bandpass';
-      riserFilter.Q.value = 4.0;
-      riserFilter.frequency.setValueAtTime(180, now);
-      riserFilter.frequency.exponentialRampToValueAtTime(4800, now + durationSec);
+      riserFilter.Q.value = 3.5;
+      riserFilter.frequency.setValueAtTime(220, now);
+      riserFilter.frequency.exponentialRampToValueAtTime(4200, now + durationSec * 0.85);
 
       const riserGain = audioCtx.createGain();
-      riserGain.gain.setValueAtTime(0.01, now);
-      riserGain.gain.linearRampToValueAtTime(0.28, now + durationSec * 0.9);
-      riserGain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+      riserGain.gain.setValueAtTime(0.001, now);
+      riserGain.gain.linearRampToValueAtTime(0.18, now + durationSec * 0.55);
+      riserGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
       whiteNoise.connect(riserFilter);
       riserFilter.connect(riserGain);
@@ -699,26 +793,23 @@
           const osc = audioCtx.createOscillator();
           const kGain = audioCtx.createGain();
           osc.type = 'sine';
-          osc.frequency.setValueAtTime(135, t);
-          osc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+          osc.frequency.setValueAtTime(128, t);
+          osc.frequency.exponentialRampToValueAtTime(42, t + 0.13);
 
-          const envVol = Math.sin(progress * Math.PI) * 0.55;
+          const envVol = Math.sin(progress * Math.PI) * 0.42;
           kGain.gain.setValueAtTime(envVol, t);
-          kGain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+          kGain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
 
           osc.connect(kGain);
           kGain.connect(analyser);
           osc.start(t);
-          osc.stop(t + 0.26);
+          osc.stop(t + 0.25);
 
           t += stepSec;
         }
       }
 
-      setTimeout(() => {
-        advanceToNextTrack();
-      }, durationSec * 650);
-
+      // Finaliza o estado de transição ao término do crossfade
       setTimeout(() => {
         const dropTime = audioCtx.currentTime;
         tabFilter.frequency.cancelScheduledValues(dropTime);
@@ -863,8 +954,8 @@
         document.getElementById('nextBpm').textContent = `${next.bpm} BPM`;
         const diff = next.bpm - curr.bpm;
         const strategy = Math.abs(diff) > 16
-          ? 'Salto alto de BPM → Ponte com Echo Freeze + Ambient Wash'
-          : `Rampa suave de ${curr.bpm} → ${next.bpm} BPM (${diff >= 0 ? '+' : ''}${diff}) com Kick Loop + Riser`;
+          ? 'Crossfade 10s + Echo Wash (Fade-Out Faixa 1 / Fade-In Faixa 2)'
+          : `Crossfade 10s (${curr.bpm} → ${next.bpm} BPM, ${diff >= 0 ? '+' : ''}${diff}) com Kick + Riser`;
         document.getElementById('transitionPlan').textContent = strategy;
       }
     }
@@ -910,6 +1001,10 @@
     function startDemoSynthGroove(bpm) {
       if (simOscInterval) clearInterval(simOscInterval);
       initAudioContext();
+      if (!recorderNode.connectedToDest) {
+        recorderNode.connect(audioCtx.destination);
+        recorderNode.connectedToDest = true;
+      }
       const stepMs = (60 / bpm) * 1000;
       let step = 0;
       simOscInterval = setInterval(() => {
@@ -918,13 +1013,14 @@
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = step % 4 === 0 ? 'triangle' : 'sawtooth';
-        const notes = [110, 110, 130.81, 146.83];
+        const notes = currentIndex % 2 === 0 ? [110, 110, 130.81, 146.83] : [146.83, 164.81, 196.00, 220.00];
         osc.frequency.setValueAtTime(notes[step % notes.length], now);
 
         gain.gain.setValueAtTime(0.14, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + (stepMs / 1000) * 0.8);
 
         osc.connect(gain);
+        gain.connect(recorderNode);
         gain.connect(tabFilter);
         osc.start(now);
         osc.stop(now + (stepMs / 1000) * 0.85);
