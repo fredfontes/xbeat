@@ -123,6 +123,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      min-height: 22px;
+      line-height: 22px;
       margin-bottom: 8px;
       position: relative;
     }
@@ -133,23 +135,30 @@
       letter-spacing: 0.5px;
       text-transform: uppercase;
       color: #CBD5E1;
+      line-height: 22px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
     }
 
     .hint-btn {
-      width: 22px;
       height: 22px;
-      border-radius: 50%;
+      min-width: 22px;
+      padding: 0 7px;
+      border-radius: 999px;
       border: 1px solid var(--cyan);
       background: rgba(0, 229, 255, 0.12);
       color: var(--cyan);
       font-family: 'JetBrains Mono', monospace;
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       font-weight: 800;
+      line-height: 20px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       transition: all 0.15s;
+      flex-shrink: 0;
     }
 
     .hint-btn:hover {
@@ -1672,7 +1681,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.38</span>
+        <span class="version-tag mono">v1.39</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando a <strong>API do Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1744,7 +1753,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.38</span>
+        <span class="version-tag mono">v1.39</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -2019,7 +2028,7 @@
       if (paneSp) paneSp.classList.toggle('hidden', modalChoice !== 'spotify');
       if (modalError) modalError.style.display = 'none';
       if (startBtn) {
-        startBtn.textContent = modalChoice === 'youtube' ? 'Entrar com Playlist YouTube' : 'Ligar setup Spotify';
+        startBtn.textContent = modalChoice === 'youtube' ? 'Ligar setup com Youtube' : 'Ligar setup Spotify';
       }
     }
 
@@ -2294,15 +2303,24 @@
       }
 
       if (!code) {
-        if (sourceMode === 'spotify' && localStorage.getItem('xbeat_token')) {
+        const savedMode = localStorage.getItem('xbeat_source_mode');
+        const hasSpToken = Boolean(localStorage.getItem('xbeat_token'));
+        const hasYtList = Boolean(localStorage.getItem('xbeat_yt_playlist_id'));
+
+        if (!savedMode && !hasSpToken && !hasYtList) {
+          openSetupModal();
+          return;
+        }
+
+        if (savedMode === 'spotify' && hasSpToken) {
+          sourceMode = 'spotify';
           closeSetupModal();
           applySourceModeUI();
-        } else if (sourceMode === 'youtube') {
+        } else if (savedMode === 'youtube' && hasYtList) {
+          sourceMode = 'youtube';
           closeSetupModal();
           applySourceModeUI();
-          if (ytPlaylistId) {
-            loadYoutubePlaylistIntoQueue(ytPlaylistId);
-          }
+          loadYoutubePlaylistIntoQueue(ytPlaylistId);
         } else {
           openSetupModal();
         }
@@ -2461,7 +2479,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.38 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.39 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
