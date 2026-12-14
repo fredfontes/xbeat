@@ -1,0 +1,76 @@
+# Relatório do Projeto: xBeat (Auto-DJ Underground PWA)
+
+**Versão atual:** `v1.40`  
+**Repositório / Base:** `fredfontes/xbeat` (`https://fredfontes.github.io/xbeat/`)  
+**Data de referência:** 14 de dezembro de 2026  
+
+---
+
+## 1. Visão Geral do Produto
+O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com estética techno/underground, pratos de vinil giratórios, mixer central com *VU meters* calibrados por *headroom* logarítmico e fila única abaixo da cabine. A aplicação opera no navegador utilizando **Web Audio API**, **Spotify Web Playback SDK (PKCE)**, **YouTube IFrame Player API** e **Service Worker** para cache offline e execução em tela cheia.
+
+---
+
+## 2. Arquitetura e Stack
+- **Frontend:** HTML5, CSS3 e JavaScript puro (sem dependências de *build* obrigatórias no *client*).
+- **Tipografia:** *Space Grotesk* para interface e *JetBrains Mono* para displays numéricos, BPMs, tempos e controles técnicos.
+- **PWA & Assets:** `manifest.json`, `sw.js`, `logo.svg`, `icon-192.png`, `icon-512.png`, `og-image.png` e `./scratch.mp3`.
+- **Áudio & DSP:** `AudioContext`, `AnalyserNode` (espectro e *RMS* pré/pós-roteamento), `BiquadFilterNode`, `DelayNode`, `WaveShaperNode`, `DynamicsCompressorNode` (*Master Limiter*) e `ScriptProcessorNode` para *ring buffer* e *pitch-scrubbing*.
+- **Fontes de Mídia & BPM:**
+  - **YouTube:** Acesso direto via URL de playlist (`?list=...`) e reprodução pelo **YouTube IFrame Player API**.
+  - **Spotify:** Autenticação OAuth PKCE (`REDIRECT_URI` dinâmico baseado na origem/caminho atual) e reprodução via **Spotify Web Playback SDK**.
+  - **Resolução de BPM:** Cascata com cache local (`xbeat_bpm_cache`), *ReccoBeats*, *Sonovault*, *AcousticBrainz* e *fallback* determinístico.
+
+---
+
+## 3. Fluxo de Login e Seleção de Playlist (`v1.36` – `v1.39`)
+- **Modal de bloqueio inicial:** Abre primeiro em um navegador novo quando não há sessão/modo salvo no `localStorage`.
+- **Duas opções de entrada na modal:**
+  1. **Playlist do YouTube:** Botão principal **Ligar setup com Youtube**; entra direto na cabine carregando a playlist informada sem exigir chaves do Spotify.
+  2. **API do Spotify:** Permite inserir o *Spotify Client ID* e autenticar via PKCE. O botão de ajuda (`i`) fica alinhado na mesma altura da label `SPOTIFY DEV API KEY` sem deslocar o layout, exibindo o passo a passo e a *Redirect URI* copiável ao ser clicado.
+- **Barra de playlist na cabine:**
+  - **No modo YouTube:** O *select* de playlists do Spotify é substituído pelo botão **Playlist do Spotify**, que reabre a modal posicionada na aba de chaves do Spotify.
+  - **No modo Spotify:** O campo de URL aceita tanto links de playlists do **Spotify** quanto do **YouTube**.
+
+---
+
+## 4. Motor de Transição e Áudio (`v1.40` — engine da `v1.35` + Freesound)
+- **Engine restaurada da v1.35:** Transição intercalada de **30s em 3 atos de 10s** (0–10s beat da Música A; 10–20s beat transitório com rampa de BPM A→B passando pelo BPM intermediário; 20–30s beat da Música B saindo). Música A faz fade-out de 10s→22s e a Música B entra aos 14s em fade-in até 100% aos 30s. **Sem repetição/loop de trechos da música anterior.**
+- **Freesound API v2 (`FREESOUND_API_KEY`):** Busca loops reais de bateria (`drum loop`), groove de baixo (`bass groove loop`), riser e impacto filtrando por `bpm:[x TO y]`, baixa os previews MP3 (CORS liberado) e ajusta o `playbackRate` (`bpmAlvo / bpmSample`). Os samples da próxima transição são pré-carregados ao atualizar os decks.
+- **Fallback:** Se a Freesound falhar em algum ato, o sequenciador sintético da v1.35 (kick/baixo/hi-hat) cobre aquele trecho.
+- ReccoBeats e Sonovault seguem sendo usados **apenas para resolver BPM**.
+
+### Histórico anterior (`v1.33` – `v1.39`)
+- **Geração sintética baseada em BPM intermediário:** Calcula `midBpm = Math.round((bpmFrom + bpmTo) / 2)` para gerar **beat**, **groove de baixo** e **hi-hat em loop** na Web Audio API, sem repetir trechos/loops da faixa anterior.
+- **Cronograma da transição:**
+  - **0s → 15s:** *Fade-out* de **15 segundos** da música anterior.
+  - **5s → 20s:** *Fade-in* de **15 segundos** da próxima música, iniciando **5 segundos** após o início do *fade-out* da anterior.
+  - **10s → 20s:** **10 segundos** tocando o **cross** (beat, groove e loop no BPM intermediário), iniciando **10 segundos** após o início do *fade-out* da anterior.
+- **Master Limiter:** `DynamicsCompressorNode` na saída do DSP para evitar *clipping*/estouro quando múltiplas camadas sonoras se sobrepõem.
+
+---
+
+## 5. Controles Físicos, Scratch e Gravação em Slots (`v1.23` – `v1.35`)
+- **Knobs rotativos físicos (`VOL A` e `VOL B`):** Potenciômetros giratórios com arco SVG (`-135°` a `+135°`), suporte a arraste vertical, roda do mouse, teclado e duplo clique para resetar em `100%`.
+- **Vinil A e Vinil B:**
+  - O **Vinil A** gira conforme o BPM da faixa atual sem *scratch* por *mouse over*.
+  - Ao segurar e girar o **Vinil B**, o motor captura o áudio da música atual via *ring buffer* (requer **CAPTURAR ÁUDIO DA ABA** ativo para áudio real da aba) e aplica *scratch* bidirecional com alteração de *pitch* sem derrubar ou pausar o volume da música do Vinil A.
+- **Alavanca de 3 posições (`REC + FX`, `REC MUTE`, `REC OFF`):**
+  - `REC + FX`: toca o *scratch* com *pitch* no Vinil B e salva o trecho limpo (sem *scratch*) no slot armado.
+  - `REC MUTE`: grava o áudio limpo ao vivo ao segurar/arrastar o Vinil B sem emitir som de *scratch*.
+  - `REC OFF`: executa o *scratch* sem gravar novos trechos.
+- **3 Slots de gravação e reprodução (`REC 1`, `REC 2`, `REC 3`):** Permitem selecionar o slot (`1`, `2`, `3`), gravar automaticamente em sequência e tocar/parar cada trecho capturado (`▶ PLAY` / `⏹ STOP`).
+- **Interruptor tipo de luz (`LIMPAR`):** *Rocker switch* abaixo da alavanca que acende quando há gravações e limpa os três slots ao ser acionado.
+
+---
+
+## 6. VU Meters e Limpeza de Interface (`v1.21` – `v1.31`)
+- **Medição real + sincronia de BPM:** *VU meters* com 16 segmentos por canal, leitura de *RMS* em escala logarítmica com *headroom* (para evitar saturação constante no topo), transiente de graves, *peak hold* e *fallback* sincronizado ao BPM atual quando a captura de aba não está ativa.
+- **Layout enxuto:** Cabeçalho da playlist e botão *Set Demo* removidos; sliders `DIST A`/`DIST B` e `AUTO CROSSFADER` removidos para acomodar os slots de gravação e o interruptor de limpeza.
+
+---
+
+## 7. Pontos de Atenção para Continuidade no Google Antigravity
+1. **Captura de áudio da aba (`getDisplayMedia`):** Necessária no navegador para alimentar o *ring buffer* com o áudio real do YouTube/Spotify e habilitar *scratch*/gravação limpa no Vinil B.
+2. **YouTube IFrame Player API:** O *host* `#ytPlayerHost` deve permanecer montado/visível na tela para que a reprodução via IFrame não seja bloqueada ou pausada pelo player do YouTube.
+3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.40`) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.

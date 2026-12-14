@@ -1681,7 +1681,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.39</span>
+        <span class="version-tag mono">v1.40</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando a <strong>API do Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1753,7 +1753,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.39</span>
+        <span class="version-tag mono">v1.40</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1935,6 +1935,7 @@
     // 0. CONFIGURAÇÃO INTERNA & MODAL DE ONBOARDING
     // =========================================================================
     const SONOVAULT_API_KEY = 'svk_live_YWy4RybKS3IEpFbKwpn15moZzBUOtPIs';
+    const FREESOUND_API_KEY = '3gaiweFMuwQK1dPAfErRKM0LI4gEnNErecWDHXmc';
 
     const normalizedPath = window.location.pathname.endsWith('/')
       ? window.location.pathname
@@ -2794,6 +2795,9 @@
       }
       if (audioCtx.state === 'suspended') audioCtx.resume();
       loadScratchMp3();
+      if (playlist.length > 1 && playlist[currentIndex] && playlist[nextIndex]) {
+        prepareTransitionSamples(playlist[currentIndex].bpm, playlist[nextIndex].bpm);
+      }
     }
 
     document.getElementById('btnCapture').onclick = async () => {
@@ -2836,82 +2840,177 @@
       }
     };
 
-    function createOutgoingTailSource(bpmFrom) {
-      if (ringFilledSamples < ringSampleRate * 0.5) return null;
-      const beatSec = 60 / (bpmFrom || 124);
-      const targetSec = Math.max(2.0, Math.min(6.0, beatSec * 8));
-      const totalSamples = Math.min(ringFilledSamples, Math.floor(ringSampleRate * targetSec));
+    // =========================================================================
+    // FREESOUND API v2 — BANCO DE BEATS / LOOPS / GROOVES / FX DE TRANSIÇÃO
+    // Busca loops reais pelo BPM (filtro bpm:[x TO y]) e ajusta o playbackRate
+    // para encaixar exatamente no BPM alvo (A, intermediário e B).
+    // Se a API/CDN falhar, a engine usa os sintetizadores da v1.35 como fallback.
+    // =========================================================================
+    const FREESOUND_CATEGORIES = {
+      drums:  { query: 'drum loop',            filter: 'tag:loop',  useBpm: true,  minDur: 2, maxDur: 30 },
+      groove: { query: 'bass groove loop',     filter: 'tag:loop',  useBpm: true,  minDur: 2, maxDur: 30 },
+      riser:  { query: 'riser transition',     filter: '',          useBpm: false, minDur: 4, maxDur: 14 },
+      impact: { query: 'impact boom dj',       filter: '',          useBpm: false, minDur: 0.5, maxDur: 6 }
+    };
+    const freesoundMetaCache = new Map();   // chave -> lista de resultados
+    const freesoundBufferCache = new Map(); // url -> Promise<AudioBuffer|null>
+    let preparedTransition = null;          // { key, promise, samples }
 
-      const tailBuffer = audioCtx.createBuffer(2, totalSamples, ringSampleRate);
-      const outL = tailBuffer.getChannelData(0);
-      const outR = tailBuffer.getChannelData(1);
-      const len = ringBufferL.length;
+    function parseBpmFromName(name) {
+      const m = /(\d{2,3})\s*bpm/i.exec(name || '');
+      return m ? parseInt(m[1], 10) : null;
+    }
 
-      let readPos = (ringWritePos - totalSamples + len) % len;
-      const edgeFade = Math.min(Math.floor(ringSampleRate * 0.03), Math.floor(totalSamples / 8));
+    async function searchFreesound(category, targetBpm, tolerance) {
+      const cfg = FREESOUND_CATEGORIES[category];
+      if (!cfg || !FREESOUND_API_KEY) return [];
+      const bpmKey = cfg.useBpm ? `${Math.round(targetBpm)}±${tolerance}` : 'any';
+      const cacheKey = `${category}:${bpmKey}`;
+      if (freesoundMetaCache.has(cacheKey)) return freesoundMetaCache.get(cacheKey);
 
-      for (let i = 0; i < totalSamples; i++) {
-        let env = 1.0;
-        if (i < edgeFade) env = i / edgeFade;
-        else if (i > totalSamples - edgeFade) env = (totalSamples - i) / edgeFade;
-
-        outL[i] = ringBufferL[readPos] * env;
-        outR[i] = ringBufferR[readPos] * env;
-        readPos = (readPos + 1) % len;
+      const filters = [`duration:[${cfg.minDur} TO ${cfg.maxDur}]`];
+      if (cfg.filter) filters.push(cfg.filter);
+      if (cfg.useBpm) {
+        const lo = Math.max(40, Math.round(targetBpm - tolerance));
+        const hi = Math.round(targetBpm + tolerance);
+        filters.push(`bpm:[${lo} TO ${hi}]`);
       }
+      const params = new URLSearchParams({
+        query: cfg.query,
+        filter: filters.join(' '),
+        fields: 'id,name,duration,previews,bpm,license,username',
+        page_size: '15',
+        token: FREESOUND_API_KEY
+      });
+      try {
+        const res = await fetch(`https://freesound.org/apiv2/search/text/?${params.toString()}`);
+        if (!res.ok) throw new Error(`Freesound HTTP ${res.status}`);
+        const data = await res.json();
+        const list = (data.results || [])
+          .map(r => ({
+            id: r.id,
+            name: r.name,
+            duration: r.duration,
+            bpm: r.bpm || parseBpmFromName(r.name),
+            url: r.previews && (r.previews['preview-hq-mp3'] || r.previews['preview-lq-mp3']),
+            license: r.license,
+            username: r.username
+          }))
+          .filter(r => r.url && (!cfg.useBpm || r.bpm));
+        freesoundMetaCache.set(cacheKey, list);
+        return list;
+      } catch (err) {
+        console.warn('[xBeat] Freesound search falhou:', category, err);
+        return [];
+      }
+    }
 
+    function loadFreesoundBuffer(url) {
+      if (!freesoundBufferCache.has(url)) {
+        const p = fetch(url)
+          .then(r => { if (!r.ok) throw new Error(`CDN ${r.status}`); return r.arrayBuffer(); })
+          .then(ab => new Promise((resolve, reject) => audioCtx.decodeAudioData(ab, resolve, reject)))
+          .catch(err => { console.warn('[xBeat] Falha ao baixar loop Freesound:', err); freesoundBufferCache.delete(url); return null; });
+        freesoundBufferCache.set(url, p);
+      }
+      return freesoundBufferCache.get(url);
+    }
+
+    // Escolhe 1 sample (determinístico por seed) e devolve { buffer, bpm, meta }
+    async function pickFreesoundSample(category, targetBpm, seed) {
+      if (!audioCtx) return null;
+      const cfg = FREESOUND_CATEGORIES[category];
+      let list = await searchFreesound(category, targetBpm, 3);
+      if (cfg.useBpm && list.length === 0) list = await searchFreesound(category, targetBpm, 8);
+      if (list.length === 0) return null;
+      const meta = list[Math.abs(seed) % list.length];
+      const buffer = await loadFreesoundBuffer(meta.url);
+      if (!buffer) return null;
+      return { buffer, bpm: meta.bpm || targetBpm, meta };
+    }
+
+    // Pré-carrega os samples da PRÓXIMA transição (chamado ao atualizar os decks)
+    function prepareTransitionSamples(bpmFrom, bpmTo) {
+      if (!audioCtx || !FREESOUND_API_KEY) return null;
+      const from = Math.round(bpmFrom || 124);
+      const to = Math.round(bpmTo || 124);
+      const mid = Math.round((from + to) / 2);
+      const key = `${from}-${to}`;
+      if (preparedTransition && preparedTransition.key === key) return preparedTransition;
+      const seed = from * 31 + to * 17 + currentIndex;
+      const entry = { key, samples: null };
+      entry.promise = Promise.all([
+        pickFreesoundSample('drums', from, seed),
+        pickFreesoundSample('drums', mid, seed + 1),
+        pickFreesoundSample('drums', to, seed + 2),
+        pickFreesoundSample('groove', mid, seed + 3),
+        pickFreesoundSample('riser', mid, seed + 4),
+        pickFreesoundSample('impact', mid, seed + 5)
+      ]).then(([drumsA, drumsMid, drumsB, groove, riser, impact]) => {
+        entry.samples = { drumsA, drumsMid, drumsB, groove, riser, impact };
+        const ok = Object.values(entry.samples).filter(Boolean).length;
+        console.info(`[xBeat] Freesound pronto para ${key} BPM (${ok}/6 samples)`, entry.samples);
+        return entry.samples;
+      }).catch(() => (entry.samples = {}));
+      preparedTransition = entry;
+      return entry;
+    }
+
+    // Toca um loop do Freesound no intervalo [startSec, endSec) ajustando o BPM
+    function scheduleFreesoundLoop(sample, now, startSec, endSec, bpmStart, bpmEnd, gainPoints) {
       const src = audioCtx.createBufferSource();
-      src.buffer = tailBuffer;
+      src.buffer = sample.buffer;
       src.loop = true;
+      const rateStart = Math.max(0.5, Math.min(2.0, bpmStart / sample.bpm));
+      const rateEnd = Math.max(0.5, Math.min(2.0, bpmEnd / sample.bpm));
+      src.playbackRate.setValueAtTime(rateStart, now + startSec);
+      if (rateEnd !== rateStart) src.playbackRate.linearRampToValueAtTime(rateEnd, now + endSec);
+
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      gainPoints.forEach(([sec, val]) => g.gain.linearRampToValueAtTime(Math.max(0.0001, val), now + sec));
+
+      src.connect(g);
+      g.connect(analyser);
+      src.start(now + startSec);
+      src.stop(now + endSec + 0.05);
+      return src;
+    }
+
+    function scheduleOneShot(sample, atCtxTime, gain) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = sample.buffer;
+      const g = audioCtx.createGain();
+      g.gain.value = gain;
+      src.connect(g);
+      g.connect(analyser);
+      src.start(atCtxTime);
       return src;
     }
 
     // =========================================================================
-    // TRUE OVERLAPPING CROSSFADE (12 SEGUNDOS):
-    // 0.0s -> 4.8s : Faixa 1 continua tocando e faz FADE-OUT real (100% -> 10%)
-    //                enquanto o Cross/Bridge (Riser + Pad + Kick/Hat BPM ramp) cresce por cima
-    // 4.5s         : Congela a cauda da Faixa 1 em Echo/Low-Pass (se capturada) + Impacto DJ
-    //                e dispara a Faixa 2 em volume 0% (silencioso)
-    // 5.0s -> 11.5s: Faixa 2 faz FADE-IN suave (0% -> 100%) CRUZANDO por cima da
-    //                cauda em fade-out da Faixa 1 e do Downlifter/Groove Bridge!
+    // ENGINE v1.35 — TRANSIÇÃO INTERCALADA DE 30s (3 ATOS DE 10s):
+    // - 0s -> 10s:   Beats da Música A (loop Freesound no BPM A) + Música A em 100%.
+    // - 10s -> 20s:  Beat transitório no BPM intermediário (loop + groove Freesound
+    //                com rampa A -> B), riser de transição; Música A em fade-out e
+    //                Música B entrando em fade-in intercalado aos 14s.
+    // - 20s -> 30s:  Impacto + beats da Música B (loop no BPM B) saindo suavemente
+    //                enquanto a Música B conclui o fade-in até 100%.
+    // Sem repetição de trechos da música anterior (ring buffer não é congelado).
     // =========================================================================
-    // =========================================================================
-    // TRANSIÇÃO CLÁSSICA DE DJ EM 3 ATOS DE 10s (30 SEGUNDOS TOTAL):
-    // - ATO 1 (0s -> 10s):   Reforça o Beat & Groove da Música 1 (loop/cauda +
-    //                        kick/bassline/hi-hat no BPM 1), iniciando fade-out suave
-    //                        da Música 1 nos últimos segundos do ato.
-    // - ATO 2 (10s -> 20s):  Transição de 10s: cauda da Música 1 vai a 0% com
-    //                        filtro/echo, ponte rítmica de BPM costura bpmFrom -> bpmTo,
-    //                        e Música 2 entra fazendo fade-in por cima.
-    // - ATO 3 (20s -> 30s):  Reforça o Beat & Groove da Música 2 no BPM final
-    //                        enquanto conclui o fade-in até 100% e entrega a pista.
-    // =========================================================================
-    // =========================================================================
-    // TRANSIÇÃO INTERCALADA DE 30s (3 ATOS DE 10s):
-    // - 0s -> 10s:   Beats da Música A mais fortes e altos + Música A em 100%.
-    // - 10s -> 20s:  Beat transitório no meio (pulso neutro + rampa de BPM),
-    //                enquanto Música A inicia fade-out suave e Música B começa a
-    //                entrar em fade-in intercalado por cima.
-    // - 20s -> 30s:  Beats da Música B mais presentes e altos + fade-in da
-    //                Música B concluindo até 100% sobre o fade-out final da A.
-    // =========================================================================
-    function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = 20, reason = 'AUTO') {
+    function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = 30, reason = 'AUTO') {
       initAudioContext();
       if (activeFadeInterval) clearInterval(activeFadeInterval);
 
-      // Cronograma exato da transição:
-      // - t = 0s:  Início do fade-out da música anterior (duração de 15s: 0s -> 15s)
-      // - t = 5s:  Início do fade-in da próxima música (duração de 15s: 5s -> 20s)
-      // - t = 10s: Início do trecho de cross (duração de 10s: 10s -> 20s)
-      const fadeOutDurSec = 15;
-      const fadeInStartSec = 5;
-      const fadeInDurSec = 15;
-      const crossStartSec = 10;
-      const crossDurSec = 10;
-      const totalBridgeSec = Math.max(fadeOutDurSec, fadeInStartSec + fadeInDurSec, crossStartSec + crossDurSec); // 20s
+      const totalSec = 30;
+      const act1EndSec = 10;
+      const act2EndSec = 20;
 
-      const now = audioCtx.currentTime;
-      const midBpm = Math.round(((bpmFrom || 124) + (bpmTo || 124)) / 2);
+      bpmFrom = bpmFrom || 124;
+      bpmTo = bpmTo || 124;
+      const now = audioCtx.currentTime + 0.05;
+      const absDiff = Math.abs(bpmTo - bpmFrom);
+      const midBpm = Math.round((bpmFrom + bpmTo) / 2);
 
       const dspPill = document.getElementById('dspPill');
       dspPill.className = 'pill active-amber';
@@ -2920,170 +3019,209 @@
       document.getElementById('vinylRight').classList.add('spinning');
       document.getElementById('tonearmRight').classList.add('engaged');
 
-      // Mantém o ring buffer gravando normalmente sem repetir trechos/loops da música anterior
+      // Ring buffer continua gravando normalmente (sem loop do trecho da música A)
       isRecordingRing = true;
 
       let startedTrackB = false;
       let lastActLabel = '';
 
+      // -----------------------------------------------------------------------
+      // A) FADE-OUT INTERCALADO DA FAIXA A (10s -> 22s) + FADE-IN DA FAIXA B (14s -> 30s)
+      // -----------------------------------------------------------------------
       const startMs = performance.now();
-      const fadeOutEndMs = fadeOutDurSec * 1000;      // 15000ms
-      const fadeInStartMs = fadeInStartSec * 1000;    // 5000ms
-      const crossStartMs = crossStartSec * 1000;      // 10000ms
-      const totalMs = totalBridgeSec * 1000;          // 20000ms
+      const act1Ms = act1EndSec * 1000;
+      const totalMs = totalSec * 1000;
+      const fadeOutEndMs = 22000;
+      const trackBStartMs = 14000;
 
       activeFadeInterval = setInterval(() => {
         const elapsedMs = performance.now() - startMs;
-        const tCur = Math.min(totalBridgeSec, elapsedMs / 1000);
+        const tCur = Math.min(totalSec, elapsedMs / 1000);
 
-        let actName = '0-5s • FADE-OUT A';
+        let actName = `0-10s • BEAT MÚSICA A (${bpmFrom} BPM)`;
         let thumbPct = 14;
-        if (tCur >= fadeInStartSec && tCur < crossStartSec) {
-          actName = '5-10s • FADE-OUT A + FADE-IN B';
-          thumbPct = 36;
-        } else if (tCur >= crossStartSec && tCur < fadeOutDurSec) {
-          actName = '10-15s • CROSS (10s) + FADE-OUT A + FADE-IN B';
-          thumbPct = 62;
-        } else if (tCur >= fadeOutDurSec) {
-          actName = '15-20s • CROSS FINAL + FADE-IN B';
-          thumbPct = 82;
+        if (tCur >= act1EndSec && tCur < act2EndSec) {
+          actName = `10-20s • BEAT TRANSITÓRIO • MID ${midBpm} BPM`;
+          thumbPct = 14 + ((tCur - act1EndSec) / 10) * 48;
+        } else if (tCur >= act2EndSec) {
+          actName = `20-30s • BEAT MÚSICA B (${bpmTo} BPM)`;
+          thumbPct = 62 + Math.min(1, (tCur - act2EndSec) / 10) * 24;
+        } else {
+          thumbPct = 14 + (tCur / 10) * 6;
         }
 
         const cfEl = document.getElementById('crossfaderThumb');
         if (cfEl) cfEl.style.left = `${thumbPct.toFixed(1)}%`;
-
         if (actName !== lastActLabel) {
           lastActLabel = actName;
-          document.getElementById('dspState').textContent = `[${prefix}] ${actName} • MID ${midBpm} BPM`;
+          document.getElementById('dspState').textContent = `[${prefix}] ${actName} (${bpmFrom}→${bpmTo})${usingFreesound ? ' • FREESOUND' : ' • SYNTH'}`;
         }
 
-        // 1) Fade-out de 15s da música anterior (0s -> 15s)
-        let volA = 0;
-        if (elapsedMs < fadeOutEndMs) {
-          const pOut = Math.min(1, elapsedMs / fadeOutEndMs);
-          volA = (1.0 - Math.pow(pOut, 1.15)) * volDeckA;
-        }
-
-        // 2) Fade-in de 15s da próxima música a partir de 5s (5s -> 20s)
-        if (elapsedMs >= fadeInStartMs && !startedTrackB) {
+        let vol;
+        if (elapsedMs < act1Ms) {
+          vol = 1.0 * volDeckA;
+        } else if (elapsedMs < trackBStartMs) {
+          const pOut1 = (elapsedMs - act1Ms) / (trackBStartMs - act1Ms);
+          vol = (1.0 - pOut1 * 0.65) * volDeckA;
+        } else if (!startedTrackB) {
           startedTrackB = true;
+          vol = 0.14 * volDeckB;
+          setSpotifySdkVolume(vol);
+          if (isSimulating || !webDeviceId) {
+            tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, vol), audioCtx.currentTime, 0.06);
+          }
           advanceToNextTrack();
+          return;
+        } else {
+          const pIn = Math.min(1, (elapsedMs - trackBStartMs) / (totalMs - trackBStartMs));
+          vol = (0.14 + Math.pow(pIn, 0.85) * 0.86) * volDeckB;
         }
-
-        let volB = 0;
-        if (elapsedMs >= fadeInStartMs) {
-          const pIn = Math.min(1, (elapsedMs - fadeInStartMs) / (fadeInDurSec * 1000));
-          volB = Math.pow(pIn, 0.9) * volDeckB;
-        }
-
-        const effectiveVol = Math.max(volA, volB);
-        setSpotifySdkVolume(effectiveVol);
+        setSpotifySdkVolume(vol);
         if (isSimulating || !webDeviceId) {
-          tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, effectiveVol), audioCtx.currentTime, 0.06);
+          tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, vol), audioCtx.currentTime, 0.06);
         }
-
-        // Atenua o delay/filtro da música anterior conforme ela faz fade-out
         if (tabDelayGain) {
-          const dly = elapsedMs >= crossStartMs && elapsedMs < totalMs ? 0.14 : 0.0;
+          const dly = elapsedMs >= act1Ms && elapsedMs < fadeOutEndMs ? 0.12 : 0.0;
           tabDelayGain.gain.setTargetAtTime(dly, audioCtx.currentTime, 0.08);
         }
       }, 80);
 
       // -----------------------------------------------------------------------
-      // BEAT, GROOVE E LOOP BASEADOS NO BPM INTERMEDIÁRIO (10s DE CROSS: 10s -> 20s)
+      // B) CAMADAS FREESOUND (beats / loops / grooves / FX) — se já pré-carregadas
       // -----------------------------------------------------------------------
-      const midKickHz = 46 + ((midBpm * 7 + currentIndex * 5) % 18);
-      const stepSec = 60 / Math.max(60, midBpm);
-      const sixteenthSec = stepSec / 4;
+      const prep = prepareTransitionSamples(bpmFrom, bpmTo);
+      const s = (prep && prep.samples) || {};
+      const usingFreesound = !!(s.drumsA || s.drumsMid || s.drumsB);
+      const covered = { act1: false, act2: false, act3: false };
 
-      const noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 1, audioCtx.sampleRate);
+      if (s.drumsA) {
+        scheduleFreesoundLoop(s.drumsA, now, 0, act1EndSec + 1, bpmFrom, bpmFrom,
+          [[1.5, 0.42 * volDeckA], [act1EndSec - 0.5, 0.55 * volDeckA], [act1EndSec + 1, 0.0001]]);
+        covered.act1 = true;
+      }
+      if (s.drumsMid) {
+        // Rampa de BPM A -> B passando pelo BPM intermediário no meio do ato
+        scheduleFreesoundLoop(s.drumsMid, now, act1EndSec - 0.5, act2EndSec + 0.5, bpmFrom, bpmTo,
+          [[act1EndSec - 0.5, 0.0001], [act1EndSec + 0.5, 0.5], [act2EndSec - 1, 0.5], [act2EndSec + 0.5, 0.0001]]);
+        covered.act2 = true;
+      }
+      if (s.groove && absDiff <= 18) {
+        scheduleFreesoundLoop(s.groove, now, act1EndSec, act2EndSec, bpmFrom, bpmTo,
+          [[act1EndSec, 0.0001], [act1EndSec + 2, 0.28], [act2EndSec - 2, 0.28], [act2EndSec, 0.0001]]);
+      }
+      if (s.riser) {
+        const riserDur = Math.min(8, s.riser.buffer.duration);
+        const src = scheduleOneShot(s.riser, now + act2EndSec - riserDur, 0.32);
+        src.stop(now + act2EndSec + 0.1);
+      }
+      if (s.impact) {
+        scheduleOneShot(s.impact, now + act2EndSec, 0.38);
+      }
+      if (s.drumsB) {
+        scheduleFreesoundLoop(s.drumsB, now, act2EndSec - 0.5, totalSec, bpmTo, bpmTo,
+          [[act2EndSec - 0.5, 0.0001], [act2EndSec + 0.3, 0.55 * volDeckB], [totalSec - 1, 0.0001]]);
+        covered.act3 = true;
+      }
+
+      // -----------------------------------------------------------------------
+      // C) SEQUENCIADOR SINTÉTICO v1.35 (fallback para atos sem sample Freesound)
+      // -----------------------------------------------------------------------
+      const outgoingKickHz = extractedBeatProfile.kickFreqHz || 58;
+      const incomingKickHz = 48 + ((nextIndex * 13 + bpmTo) % 24);
+      const neutralKickHz = 54;
+
+      const noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
       const outNoise = noiseBuffer.getChannelData(0);
       for (let i = 0; i < outNoise.length; i++) outNoise[i] = Math.random() * 2 - 1;
 
-      // Padrão rítmico de 1 compasso (4 tempos / 16 semicolcheias) em loop durante os 10s de cross (10s -> 20s)
-      const crossStartCtx = now + crossStartSec;
-      const crossEndCtx = now + crossStartSec + crossDurSec;
-      const barDurSec = stepSec * 4;
-      const numBars = Math.ceil(crossDurSec / barDurSec);
-      const grooveSemitones = [0, 0, 7, 3, 5, 7, 10, 7];
+      let t = now;
+      const endTime = now + totalSec;
+      let beatIdx = 0;
 
-      for (let bar = 0; bar < numBars; bar++) {
-        const barBase = crossStartCtx + bar * barDurSec;
+      while (t < endTime) {
+        const relSec = t - now;
+        let currentBpm, activeHz, beatLoudness, includeBassGroove = true, skip;
 
-        for (let beat = 0; beat < 4; beat++) {
-          const beatTime = barBase + beat * stepSec;
-          if (beatTime >= crossEndCtx) break;
+        if (relSec < act1EndSec) {
+          const p1 = relSec / 10;
+          currentBpm = bpmFrom;
+          activeHz = outgoingKickHz;
+          beatLoudness = 0.65 + 0.20 * Math.sin(p1 * Math.PI * 0.5);
+          skip = covered.act1;
+        } else if (relSec < act2EndSec) {
+          const p2 = (relSec - act1EndSec) / 10;
+          currentBpm = bpmFrom + (bpmTo - bpmFrom) * p2;
+          const neutralMix = 0.65 + 0.35 * Math.sin(p2 * Math.PI);
+          const baseBlend = outgoingKickHz * (1 - p2) + incomingKickHz * p2;
+          activeHz = baseBlend * (1 - neutralMix) + neutralKickHz * neutralMix;
+          beatLoudness = 0.62;
+          includeBassGroove = absDiff <= 18;
+          skip = covered.act2;
+        } else {
+          const p3 = (relSec - act2EndSec) / 10;
+          currentBpm = bpmTo;
+          activeHz = incomingKickHz;
+          beatLoudness = Math.max(0.02, 0.78 * Math.pow(1 - p3, 1.35));
+          includeBassGroove = p3 < 0.75;
+          skip = covered.act3;
+        }
 
-          const relCross = (beatTime - crossStartCtx) / crossDurSec;
-          const crossEnv = Math.sin(Math.min(1, Math.max(0, relCross)) * Math.PI);
-          const envGain = Math.max(0.15, crossEnv);
+        const stepSec = 60 / Math.max(60, currentBpm);
 
-          // Kick no BPM intermediário
+        if (!skip) {
           const kickOsc = audioCtx.createOscillator();
           const kickGain = audioCtx.createGain();
           kickOsc.type = 'sine';
-          kickOsc.frequency.setValueAtTime(Math.min(145, midKickHz * 2.1), beatTime);
-          kickOsc.frequency.exponentialRampToValueAtTime(Math.max(36, midKickHz), beatTime + 0.12);
-
-          kickGain.gain.setValueAtTime(0.42 * envGain * volDeckB, beatTime);
-          kickGain.gain.exponentialRampToValueAtTime(0.001, beatTime + 0.22);
-
+          kickOsc.frequency.setValueAtTime(Math.min(148, activeHz * 2.1), t);
+          kickOsc.frequency.exponentialRampToValueAtTime(Math.max(36, activeHz), t + 0.13);
+          kickGain.gain.setValueAtTime(Math.min(0.46, 0.44 * beatLoudness), t);
+          kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.23);
           kickOsc.connect(kickGain);
           kickGain.connect(analyser);
-          kickOsc.start(beatTime);
-          kickOsc.stop(beatTime + 0.23);
+          kickOsc.start(t);
+          kickOsc.stop(t + 0.24);
 
-          // Groove de baixo em loop no BPM intermediário (2 notas por tempo)
-          for (let half = 0; half < 2; half++) {
-            const noteTime = beatTime + half * (stepSec * 0.5);
-            if (noteTime >= crossEndCtx) break;
-
-            const semi = grooveSemitones[(beat * 2 + half) % grooveSemitones.length];
-            const freq = midKickHz * Math.pow(2, semi / 12);
-
-            const bassOsc = audioCtx.createOscillator();
-            const bassFilter = audioCtx.createBiquadFilter();
-            const bassGain = audioCtx.createGain();
-
-            bassOsc.type = half === 1 ? 'sawtooth' : 'triangle';
-            bassOsc.frequency.setValueAtTime(freq, noteTime);
-
-            bassFilter.type = 'lowpass';
-            bassFilter.frequency.setValueAtTime(half === 1 ? 540 : 340, noteTime);
-
-            bassGain.gain.setValueAtTime((half === 1 ? 0.18 : 0.14) * envGain * volDeckB, noteTime);
-            bassGain.gain.exponentialRampToValueAtTime(0.001, noteTime + stepSec * 0.42);
-
-            bassOsc.connect(bassFilter);
-            bassFilter.connect(bassGain);
-            bassGain.connect(analyser);
-            bassOsc.start(noteTime);
-            bassOsc.stop(noteTime + stepSec * 0.44);
+          if (includeBassGroove) {
+            const bassTime = t + stepSec * 0.5;
+            if (bassTime < endTime) {
+              const bassOsc = audioCtx.createOscillator();
+              const bassFilter = audioCtx.createBiquadFilter();
+              const bassGain = audioCtx.createGain();
+              const isAccent = beatIdx % 2 === 1;
+              bassOsc.type = 'sawtooth';
+              bassOsc.frequency.setValueAtTime(isAccent ? activeHz * 1.5 : activeHz, bassTime);
+              bassFilter.type = 'lowpass';
+              bassFilter.frequency.setValueAtTime(isAccent ? 420 : 280, bassTime);
+              bassGain.gain.setValueAtTime(Math.min(0.20, 0.16 * beatLoudness), bassTime);
+              bassGain.gain.exponentialRampToValueAtTime(0.001, bassTime + stepSec * 0.40);
+              bassOsc.connect(bassFilter);
+              bassFilter.connect(bassGain);
+              bassGain.connect(analyser);
+              bassOsc.start(bassTime);
+              bassOsc.stop(bassTime + stepSec * 0.45);
+            }
           }
 
-          // Hi-hat de loop (16 avos) no BPM intermediário
-          for (let s = 0; s < 4; s++) {
-            const hatTime = beatTime + s * sixteenthSec;
-            if (hatTime >= crossEndCtx) break;
-            const isOpenHat = s === 2;
-
+          const hatTime = t + stepSec * 0.5;
+          if (hatTime < endTime) {
             const hatSrc = audioCtx.createBufferSource();
             hatSrc.buffer = noiseBuffer;
             const hatFilter = audioCtx.createBiquadFilter();
             hatFilter.type = 'highpass';
-            hatFilter.frequency.value = isOpenHat ? 6800 : 8600;
-
+            hatFilter.frequency.value = 8400;
             const hatGain = audioCtx.createGain();
-            const hatAmp = (isOpenHat ? 0.08 : 0.04) * envGain * volDeckB;
-            hatGain.gain.setValueAtTime(Math.max(0.004, hatAmp), hatTime);
-            hatGain.gain.exponentialRampToValueAtTime(0.0001, hatTime + (isOpenHat ? 0.09 : 0.04));
-
+            const hatVol = (0.06 + extractedBeatProfile.brightness * 0.06) * beatLoudness;
+            hatGain.gain.setValueAtTime(Math.max(0.005, hatVol), hatTime);
+            hatGain.gain.exponentialRampToValueAtTime(0.0001, hatTime + 0.05);
             hatSrc.connect(hatFilter);
             hatFilter.connect(hatGain);
             hatGain.connect(analyser);
-            hatSrc.start(hatTime, 0, isOpenHat ? 0.095 : 0.045);
+            hatSrc.start(hatTime, 0, 0.055);
           }
         }
+
+        t += stepSec;
+        beatIdx++;
       }
 
       setTimeout(() => {
@@ -3102,13 +3240,19 @@
 
         isRecordingRing = true;
         isTransitioning = false;
+        preparedTransition = null;
 
         document.getElementById('vinylRight').classList.remove('spinning');
         document.getElementById('tonearmRight').classList.remove('engaged');
-        if (cfEl) cfEl.style.left = '14%';
+        const cfEl2 = document.getElementById('crossfaderThumb');
+        if (cfEl2) cfEl2.style.left = '14%';
 
         dspPill.className = 'pill active-cyan';
         document.getElementById('dspState').textContent = 'DSP: TRUE CROSSFADE LIVE';
+
+        // Pré-carrega a próxima transição
+        const c = playlist[currentIndex], n = playlist[nextIndex];
+        if (c && n) prepareTransitionSamples(c.bpm, n.bpm);
       }, totalMs + 200);
     }
 
@@ -3349,6 +3493,7 @@
         const sign = diff >= 0 ? '+' : '';
         const ndEl = document.getElementById('nextDeltaLabel'); if (ndEl) ndEl.textContent = `DELTA: ${sign}${diff} BPM`;
         document.getElementById('transitionPlan').textContent = plan.shortLabel;
+        if (audioCtx) prepareTransitionSamples(curr.bpm, next.bpm);
       }
     }
 
@@ -3495,7 +3640,7 @@
                   fadeOutHoldTicks++;
                   if (fadeOutHoldTicks >= 6) {
                     isTransitioning = true;
-                    triggerTransitionBridge(curr.bpm, next.bpm, 20, 'FADE-OUT');
+                    triggerTransitionBridge(curr.bpm, next.bpm, 30, 'FADE-OUT');
                     return;
                   }
                 } else {
@@ -3505,9 +3650,9 @@
             }
 
             // Gatilho automático 30s antes do fim
-            if (!isTransitioning && remaining <= 20) {
+            if (!isTransitioning && remaining <= 30) {
               isTransitioning = true;
-              triggerTransitionBridge(curr.bpm, next.bpm, 20, 'AUTO');
+              triggerTransitionBridge(curr.bpm, next.bpm, 30, 'AUTO');
             }
           }, 250);
         }
@@ -3529,7 +3674,7 @@
       isTransitioning = true;
       const curr = playlist[currentIndex];
       const next = playlist[nextIndex];
-      triggerTransitionBridge(curr.bpm, next.bpm, 20, 'MANUAL');
+      triggerTransitionBridge(curr.bpm, next.bpm, 30, 'MANUAL');
     };
 
     function formatTime(sec) {
