@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="35%" r="75%">
+      <stop offset="0%" stop-color="#1A222B"/>
+      <stop offset="100%" stop-color="#090C0F"/>
+    </radialGradient>
+    <linearGradient id="neonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00E5FF"/>
+      <stop offset="100%" stop-color="#39FF14"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+  <circle cx="256" cy="256" r="186" fill="#0D1115" stroke="url(#neonGrad)" stroke-width="14" filter="url(#glow)"/>
+  <circle cx="256" cy="256" r="154" fill="none" stroke="#1E2730" stroke-width="4"/>
+  <circle cx="256" cy="256" r="128" fill="none" stroke="#192129" stroke-width="3"/>
+  <circle cx="256" cy="256" r="102" fill="none" stroke="#1E2730" stroke-width="3"/>
+  <circle cx="256" cy="256" r="68" fill="#0B0F13" stroke="url(#neonGrad)" stroke-width="6"/>
+  <path d="M168 256 L204 256 L224 206 L252 308 L280 220 L300 256 L344 256"
+        fill="none" stroke="url(#neonGrad)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  <circle cx="256" cy="256" r="10" fill="#E2E8F0"/>
+</svg>
