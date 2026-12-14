@@ -30,6 +30,7 @@
 
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
   <script src="https://sdk.scdn.co/spotify-player.js"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
   <style>
     :root {
       --bg-deep: #0A0D10;
@@ -1591,6 +1592,25 @@
       color: #FF8A80;
     }
 
+
+    .yt-player-host {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      width: 180px;
+      height: 102px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #080A0D;
+      z-index: 40;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.75);
+      opacity: 0.92;
+    }
+    .yt-player-host.yt-hidden {
+      display: none;
+    }
+
   </style>
 </head>
 <body>
@@ -1599,11 +1619,28 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.35</span>
+        <span class="version-tag mono">v1.36</span>
       </div>
       <p class="modal-subtitle">
-        Conecte sua chave de desenvolvedor do Spotify para ligar a cabine Auto-DJ neste navegador.
+        Cole uma <strong>playlist do YouTube</strong> para entrar na hora ou conecte seu <strong>Spotify Client ID</strong>.
       </p>
+
+      <div class="field-header">
+        <label class="field-label" for="modalYoutubeUrlInput">Playlist do YouTube (Acesso Direto)</label>
+      </div>
+      <input
+        type="text"
+        id="modalYoutubeUrlInput"
+        class="modal-input"
+        placeholder="https://www.youtube.com/playlist?list=..."
+        autocomplete="off"
+        spellcheck="false"
+        style="margin-bottom: 14px;"
+      />
+
+      <div style="text-align:center; font-size:0.68rem; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin: 2px 0 12px;">
+        — ou conectar Spotify —
+      </div>
 
       <div class="field-header">
         <label class="field-label" for="modalClientIdInput">Spotify Dev API Key</label>
@@ -1637,7 +1674,7 @@
         autocomplete="off"
         spellcheck="false"
       />
-      <div id="modalError" class="modal-error">Insira um Spotify Client ID válido para continuar.</div>
+      <div id="modalError" class="modal-error">Cole uma URL de playlist do YouTube ou insira seu Spotify Client ID.</div>
 
       <button type="button" id="btnStartSetup" class="btn-start-setup">Ligar setup</button>
     </div>
@@ -1650,7 +1687,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.35</span>
+        <span class="version-tag mono">v1.36</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1816,11 +1853,13 @@
     <section class="queue-card">
 
       <div class="queue-list" id="playlistContainer">
-        <div class="queue-item" style="color: var(--muted); cursor: default;">Selecione uma playlist acima e clique em "Carregar Playlist".</div>
+        <div class="queue-item" style="color: var(--muted); cursor: default;">Cole o link de uma playlist do YouTube ou carregue uma playlist do Spotify.</div>
       </div>
     </section>
 
-
+    <div id="ytPlayerHost" class="yt-player-host yt-hidden">
+      <div id="ytPlayerFrame"></div>
+    </div>
 
   </div>
 
@@ -1893,8 +1932,138 @@
     buildVuMeters();
 
     // =========================================================================
-    // 1. SPOTIFY OAUTH PKCE + WEB PLAYBACK SDK
+    // 1. MODO YOUTUBE (SEM CHAVES) & SPOTIFY OAUTH PKCE + WEB PLAYBACK SDK
     // =========================================================================
+    let sourceMode = localStorage.getItem('xbeat_source_mode') || (localStorage.getItem('xbeat_token') ? 'spotify' : 'youtube');
+    let ytPlaylistId = localStorage.getItem('xbeat_yt_playlist_id') || '';
+    let ytPlayer = null;
+    let ytPlayerReady = false;
+    let ytPendingPlay = null;
+
+    function applySourceModeUI() {
+      const select = document.getElementById('myPlaylistsSelect');
+      const urlInput = document.getElementById('playlistUrlInput');
+      const authPillText = document.getElementById('authPillText');
+      const authBtn = document.getElementById('btnAuth');
+      const ytHost = document.getElementById('ytPlayerHost');
+
+      if (sourceMode === 'youtube') {
+        if (ytHost) ytHost.classList.remove('yt-hidden');
+        if (select) {
+          select.innerHTML = `<option value="">Entrar com Spotify</option>`;
+          select.value = '';
+        }
+        if (urlInput) {
+          urlInput.placeholder = 'Cole o link da playlist do YouTube (ex: https://www.youtube.com/playlist?list=...)';
+          if (ytPlaylistId && !urlInput.value) {
+            urlInput.value = `https://www.youtube.com/playlist?list=${ytPlaylistId}`;
+          }
+        }
+        if (authPillText) authPillText.textContent = 'MODO YOUTUBE';
+        if (authBtn) authBtn.className = 'pill active-cyan';
+      } else {
+        if (ytHost) ytHost.classList.add('yt-hidden');
+        if (urlInput) {
+          urlInput.placeholder = 'Ou cole o link de uma playlist do Spotify...';
+        }
+        markSpotifyConnected();
+      }
+    }
+
+    function extractYoutubePlaylistId(input) {
+      const clean = (input || '').trim();
+      if (!clean) return '';
+      const listMatch = clean.match(/[?&]list=([a-zA-Z0-9_-]+)/);
+      if (listMatch) return listMatch[1];
+      if (/^(PL|OLAK5uy_|RD|UU|FL|LL)[a-zA-Z0-9_-]+$/.test(clean)) return clean;
+      return '';
+    }
+
+    function ensureYouTubePlayer(initialListId = '') {
+      if (ytPlayer) {
+        if (initialListId && ytPlayerReady && typeof ytPlayer.cuePlaylist === 'function') {
+          ytPlayer.cuePlaylist({ listType: 'playlist', list: initialListId, index: 0 });
+        }
+        return;
+      }
+      if (!window.YT || !window.YT.Player) return;
+      const host = document.getElementById('ytPlayerHost');
+      if (host) host.classList.remove('yt-hidden');
+
+      ytPlayer = new YT.Player('ytPlayerFrame', {
+        width: '180',
+        height: '102',
+        playerVars: {
+          autoplay: 0,
+          controls: 1,
+          rel: 0,
+          modestbranding: 1,
+          playsinline: 1
+        },
+        events: {
+          onReady: (ev) => {
+            ytPlayerReady = true;
+            if (initialListId) {
+              ev.target.cuePlaylist({ listType: 'playlist', list: initialListId, index: 0 });
+            }
+            if (ytPendingPlay) {
+              const p = ytPendingPlay;
+              ytPendingPlay = null;
+              playYoutubeTrack(p.track, p.index);
+            }
+          },
+          onStateChange: (ev) => {
+            if (ev.data === YT.PlayerState.PLAYING && ytPlayer && typeof ytPlayer.getDuration === 'function') {
+              const dur = ytPlayer.getDuration();
+              if (dur > 0 && playlist[currentIndex]) {
+                playlist[currentIndex].durationSec = Math.round(dur);
+              }
+              if (typeof ytPlayer.getCurrentTime === 'function') {
+                trackElapsedSec = ytPlayer.getCurrentTime();
+              }
+              const plData = typeof ytPlayer.getPlaylist === 'function' ? ytPlayer.getPlaylist() : null;
+              const vidIdx = typeof ytPlayer.getPlaylistIndex === 'function' ? ytPlayer.getPlaylistIndex() : -1;
+              if (Array.isArray(plData) && vidIdx >= 0 && playlist[vidIdx]) {
+                const vidTitle = ytPlayer.getVideoData?.()?.title;
+                if (vidTitle && playlist[vidIdx].name.startsWith('Faixa ')) {
+                  playlist[vidIdx].name = vidTitle;
+                  renderPlaylistUI();
+                  updateDecksUI();
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    window.onYouTubeIframeAPIReady = () => {
+      if (sourceMode === 'youtube') {
+        ensureYouTubePlayer(ytPlaylistId);
+      }
+    };
+
+    function playYoutubeTrack(trackObj, idx) {
+      if (!trackObj) return;
+      ensureYouTubePlayer(ytPlaylistId);
+      if (!ytPlayer || !ytPlayerReady) {
+        ytPendingPlay = { track: trackObj, index: idx };
+        return;
+      }
+      const vol100 = Math.max(0, Math.min(100, Math.round(volDeckA * 100)));
+      ytPlayer.setVolume(vol100);
+
+      if (trackObj.ytPlaylistId) {
+        if (typeof ytPlayer.playVideoAt === 'function') {
+          ytPlayer.playVideoAt(idx);
+        } else {
+          ytPlayer.loadPlaylist({ listType: 'playlist', list: trackObj.ytPlaylistId, index: idx });
+        }
+      } else if (trackObj.videoId) {
+        ytPlayer.loadVideoById(trackObj.videoId);
+      }
+    }
+
     function generateRandomString(length) {
       const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
       const values = crypto.getRandomValues(new Uint8Array(length));
@@ -1918,6 +2087,8 @@
         return;
       }
 
+      sourceMode = 'spotify';
+      localStorage.setItem('xbeat_source_mode', 'spotify');
       localStorage.setItem('xbeat_client_id', cleanId);
 
       const codeVerifier = generateRandomString(64);
@@ -1938,12 +2109,43 @@
       window.location.href = authUrl.toString();
     }
 
+    function handleModalStart() {
+      const ytInputVal = (document.getElementById('modalYoutubeUrlInput')?.value || '').trim();
+      const clientIdVal = (modalClientIdInput.value || '').trim();
+
+      const parsedListId = extractYoutubePlaylistId(ytInputVal);
+      if (parsedListId) {
+        sourceMode = 'youtube';
+        ytPlaylistId = parsedListId;
+        localStorage.setItem('xbeat_source_mode', 'youtube');
+        localStorage.setItem('xbeat_yt_playlist_id', parsedListId);
+        const mainUrlInput = document.getElementById('playlistUrlInput');
+        if (mainUrlInput) mainUrlInput.value = `https://www.youtube.com/playlist?list=${parsedListId}`;
+        closeSetupModal();
+        applySourceModeUI();
+        loadYoutubePlaylistIntoQueue(parsedListId);
+        return;
+      }
+
+      if (ytInputVal && !parsedListId) {
+        modalError.textContent = 'Cole um link válido de playlist do YouTube (com ?list=...) ou insira seu Spotify Client ID.';
+        modalError.style.display = 'block';
+        return;
+      }
+
+      startSpotifyLogin(clientIdVal);
+    }
+
     document.getElementById('btnStartSetup').onclick = () => {
-      startSpotifyLogin(modalClientIdInput.value);
+      handleModalStart();
     };
 
     modalClientIdInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') startSpotifyLogin(modalClientIdInput.value);
+      if (e.key === 'Enter') handleModalStart();
+    });
+
+    document.getElementById('modalYoutubeUrlInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleModalStart();
     });
 
     document.getElementById('btnAuth').onclick = () => {
@@ -1978,7 +2180,7 @@
 
       spotifyPlayer.addListener('authentication_error', () => {
         localStorage.removeItem('xbeat_token');
-        openSetupModal('Sessão Spotify expirada. Clique em "Ligar setup" para reconectar.');
+        openSetupModal('Sessão Spotify expirada. Insira seu Client ID para reconectar ou use uma playlist do YouTube.');
       });
 
       spotifyPlayer.addListener('player_state_changed', state => {
@@ -2002,11 +2204,17 @@
       }
 
       if (!code) {
-        if (!localStorage.getItem('xbeat_token')) {
-          openSetupModal();
-        } else {
+        if (sourceMode === 'spotify' && localStorage.getItem('xbeat_token')) {
           closeSetupModal();
-          markSpotifyConnected();
+          applySourceModeUI();
+        } else if (sourceMode === 'youtube') {
+          closeSetupModal();
+          applySourceModeUI();
+          if (ytPlaylistId) {
+            loadYoutubePlaylistIntoQueue(ytPlaylistId);
+          }
+        } else {
+          openSetupModal();
         }
         return;
       }
@@ -2033,10 +2241,12 @@
         });
         const data = await response.json();
         if (data.access_token) {
+          sourceMode = 'spotify';
+          localStorage.setItem('xbeat_source_mode', 'spotify');
           localStorage.setItem('xbeat_token', data.access_token);
           window.history.replaceState({}, document.title, REDIRECT_URI);
           closeSetupModal();
-          markSpotifyConnected();
+          applySourceModeUI();
           if (window.Spotify && !spotifyPlayer) window.onSpotifyWebPlaybackSDKReady();
         } else {
           window.history.replaceState({}, document.title, REDIRECT_URI);
@@ -2084,6 +2294,12 @@
     }
 
     document.getElementById('myPlaylistsSelect').onchange = (e) => {
+      if (sourceMode === 'youtube') {
+        // No modo YouTube, o select atua como gatilho para "Entrar com Spotify"
+        e.target.value = '';
+        openSetupModal('Insira seu Spotify Client ID para conectar com o Spotify.');
+        return;
+      }
       if (e.target.value) {
         document.getElementById('playlistUrlInput').value = `https://open.spotify.com/playlist/${e.target.value}`;
       }
@@ -2155,7 +2371,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.35 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.36 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -2382,6 +2598,12 @@
 
     function setSpotifySdkVolume(vol) {
       const clamped = Math.max(0.0, Math.min(1.0, vol));
+      if (sourceMode === 'youtube') {
+        if (ytPlayer && ytPlayerReady && typeof ytPlayer.setVolume === 'function') {
+          ytPlayer.setVolume(Math.round(clamped * 100));
+        }
+        return;
+      }
       if (spotifyPlayer) {
         spotifyPlayer.setVolume(clamped).catch(() => {});
       }
@@ -2834,7 +3056,7 @@
     }
 
     // =========================================================================
-    // 4. CARREGAMENTO, TROCA DA PRÓXIMA FAIXA & CONTROLE DA FILA
+    // 4. CARREGAMENTO (YOUTUBE & SPOTIFY), TROCA DA PRÓXIMA FAIXA & FILA
     // =========================================================================
     async function fetchPlaylistTracks(playlistId, token) {
       const endpoints = [
@@ -2862,10 +3084,97 @@
       throw new Error(lastError || 'Erro ao ler faixas da playlist.');
     }
 
+    async function loadYoutubePlaylistIntoQueue(listId) {
+      const cleanListId = extractYoutubePlaylistId(listId);
+      if (!cleanListId) {
+        alert('Insira um link válido de playlist do YouTube (com ?list=...).');
+        return;
+      }
+      ytPlaylistId = cleanListId;
+      localStorage.setItem('xbeat_yt_playlist_id', cleanListId);
+
+      const btn = document.getElementById('btnLoadPlaylist');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Carregando YT...';
+      }
+      try {
+        ensureYouTubePlayer(cleanListId);
+
+        let videoIds = [];
+        if (ytPlayer && ytPlayerReady && typeof ytPlayer.cuePlaylist === 'function') {
+          ytPlayer.cuePlaylist({ listType: 'playlist', list: cleanListId, index: 0 });
+          for (let attempt = 0; attempt < 16; attempt++) {
+            await new Promise(r => setTimeout(r, 250));
+            const ids = typeof ytPlayer.getPlaylist === 'function' ? ytPlayer.getPlaylist() : null;
+            if (Array.isArray(ids) && ids.length > 0) {
+              videoIds = ids.slice(0, 30);
+              break;
+            }
+          }
+        }
+
+        const loaded = [];
+        if (videoIds.length > 0) {
+          for (let i = 0; i < videoIds.length; i++) {
+            const vid = videoIds[i];
+            const title = `Faixa YouTube #${i + 1}`;
+            const bpm = fallbackDeterministicBpm(vid + '_' + i);
+            loaded.push({
+              provider: 'youtube',
+              ytPlaylistId: cleanListId,
+              videoId: vid,
+              name: title,
+              artist: 'YouTube Playlist',
+              durationSec: 180,
+              bpm,
+              source: 'youtube'
+            });
+          }
+        } else {
+          // Cria fila inicial vinculada ao listId para reprodução via IFrame Player mesmo antes da lista de IDs expor
+          for (let i = 0; i < 12; i++) {
+            const bpm = fallbackDeterministicBpm(`${cleanListId}_${i}`);
+            loaded.push({
+              provider: 'youtube',
+              ytPlaylistId: cleanListId,
+              videoId: '',
+              name: `Faixa YouTube #${i + 1}`,
+              artist: 'YouTube Playlist',
+              durationSec: 180,
+              bpm,
+              source: 'youtube'
+            });
+          }
+        }
+
+        setPlaylist(loaded, false);
+      } catch (e) {
+        alert('Erro ao carregar playlist do YouTube: ' + e.message);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Carregar Playlist';
+        }
+      }
+    }
+
     document.getElementById('btnLoadPlaylist').onclick = async () => {
+      const rawUrl = document.getElementById('playlistUrlInput').value || '';
+      const ytId = extractYoutubePlaylistId(rawUrl);
+
+      if (sourceMode === 'youtube' || ytId) {
+        if (!ytId) return alert('Cole um link válido de playlist do YouTube (ex: https://www.youtube.com/playlist?list=...).');
+        sourceMode = 'youtube';
+        localStorage.setItem('xbeat_source_mode', 'youtube');
+        applySourceModeUI();
+        await loadYoutubePlaylistIntoQueue(ytId);
+        return;
+      }
+
       const token = localStorage.getItem('xbeat_token');
       if (!token) return openSetupModal();
-      const playlistId = extractPlaylistId(document.getElementById('playlistUrlInput').value);
+      const playlistId = extractPlaylistId(rawUrl);
       if (!playlistId) return alert('Selecione uma playlist ou cole o link.');
 
       const btn = document.getElementById('btnLoadPlaylist');
@@ -2885,6 +3194,7 @@
           btn.textContent = `Analisando (${i + 1}/${rawTracks.length})...`;
           const result = await resolveTrackBpm(t, reccoMap);
           loaded.push({
+            provider: 'spotify',
             uri: t.uri,
             name: t.name,
             artist: (t.artists || []).map(a => a.name).join(', '),
@@ -2905,8 +3215,6 @@
         btn.textContent = 'Carregar Playlist';
       }
     };
-
-
 
     function setPlaylist(tracks, demoMode) {
       playlist = tracks;
@@ -2989,6 +3297,10 @@
     async function playCurrentTrackOnSpotify() {
       const curr = playlist[currentIndex];
       if (!curr) return;
+      if (curr.provider === 'youtube' || sourceMode === 'youtube') {
+        playYoutubeTrack(curr, currentIndex);
+        return;
+      }
       if (isSimulating) {
         startDemoSynthGroove(curr.bpm);
         return;
@@ -3007,6 +3319,12 @@
     }
 
     async function syncProgressWithSpotify() {
+      if (sourceMode === 'youtube') {
+        if (ytPlayer && ytPlayerReady && typeof ytPlayer.getCurrentTime === 'function') {
+          trackElapsedSec = ytPlayer.getCurrentTime();
+        }
+        return;
+      }
       if (isSimulating) return;
       const token = localStorage.getItem('xbeat_token');
       if (!token) return;
@@ -3066,7 +3384,11 @@
 
     document.getElementById('btnPlaySet').onclick = async () => {
       initAudioContext();
-      if (spotifyPlayer) await spotifyPlayer.activateElement();
+      if (sourceMode === 'youtube') {
+        ensureYouTubePlayer(ytPlaylistId);
+      } else if (spotifyPlayer) {
+        await spotifyPlayer.activateElement();
+      }
 
       isPlaying = !isPlaying;
       document.getElementById('btnPlaySet').textContent = isPlaying ? '⏸ PAUSAR SET' : '▶ CONTINUAR SET';
@@ -3119,15 +3441,19 @@
               }
             }
 
-            // Gatilho automático 14s antes do fim (para dar tempo do fade-out + cross + fade-in!)
+            // Gatilho automático 30s antes do fim
             if (!isTransitioning && remaining <= 30) {
               isTransitioning = true;
               triggerTransitionBridge(curr.bpm, next.bpm, 30, 'AUTO');
             }
           }, 250);
         }
-      } else if (spotifyPlayer) {
-        spotifyPlayer.pause();
+      } else {
+        if (sourceMode === 'youtube' && ytPlayer && ytPlayerReady && typeof ytPlayer.pauseVideo === 'function') {
+          ytPlayer.pauseVideo();
+        } else if (spotifyPlayer) {
+          spotifyPlayer.pause();
+        }
       }
     };
 
