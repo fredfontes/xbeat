@@ -1561,7 +1561,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.33</span>
+        <span class="version-tag mono">v1.34</span>
       </div>
       <p class="modal-subtitle">
         Conecte sua chave de desenvolvedor do Spotify para ligar a cabine Auto-DJ neste navegador.
@@ -1612,7 +1612,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.33</span>
+        <span class="version-tag mono">v1.34</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -2110,7 +2110,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.33 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.34 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -2558,21 +2558,23 @@
         const tailFilter = audioCtx.createBiquadFilter();
         tailFilter.type = 'lowpass';
         tailFilter.frequency.setValueAtTime(14000, now + act1EndSec);
-        tailFilter.frequency.exponentialRampToValueAtTime(280, now + 21.5);
+        tailFilter.frequency.exponentialRampToValueAtTime(280, now + 25.0);
 
         const tailGain = audioCtx.createGain();
+        const peakTailA = Math.max(0.001, 0.58 * volDeckA);
+        const midTailA = Math.max(0.001, 0.24 * volDeckA);
         tailGain.gain.setValueAtTime(0.0001, now);
         tailGain.gain.setValueAtTime(0.0001, now + act1EndSec - 0.1);
-        tailGain.gain.linearRampToValueAtTime(0.52, now + act1EndSec + 0.6);
-        tailGain.gain.linearRampToValueAtTime(0.20, now + 18.5);
-        tailGain.gain.exponentialRampToValueAtTime(0.0001, now + 21.5);
+        tailGain.gain.linearRampToValueAtTime(peakTailA, now + act1EndSec + 0.5);
+        tailGain.gain.linearRampToValueAtTime(midTailA, now + 19.5);
+        tailGain.gain.exponentialRampToValueAtTime(0.0001, now + 25.0);
 
         capturedTailSrc.connect(tailFilter);
         tailFilter.connect(tailGain);
         tailGain.connect(analyser);
 
         capturedTailSrc.start(now + Math.max(0, act1EndSec - 0.1));
-        capturedTailSrc.stop(now + 21.6);
+        capturedTailSrc.stop(now + 25.1);
       }
 
       // -----------------------------------------------------------------------
@@ -2610,34 +2612,35 @@
         }
 
         if (elapsedMs < act1Ms) {
-          // 0s -> 10s: Música A cheia (100%)
-          setSpotifySdkVolume(1.0);
+          // 0s -> 10s: Vinil A (música saindo) em 100%
+          setSpotifySdkVolume(1.0 * volDeckA);
           if (isSimulating || !webDeviceId) {
-            tabMasterGain.gain.setTargetAtTime(1.0, audioCtx.currentTime, 0.05);
+            tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, 1.0 * volDeckA), audioCtx.currentTime, 0.05);
           }
         } else if (elapsedMs < trackBStartMs) {
-          // 10s -> 14s: Música A inicia fade-out suave (100% -> 28%)
+          // 10s -> 14s: Início do fade-out do Vinil A (100% -> 35%)
           const pOut1 = (elapsedMs - act1Ms) / (trackBStartMs - act1Ms);
-          const volOut1 = 1.0 - pOut1 * 0.72;
-          setSpotifySdkVolume(volOut1);
+          const volOutA = (1.0 - pOut1 * 0.65) * volDeckA;
+          setSpotifySdkVolume(volOutA);
           if (isSimulating || !webDeviceId) {
-            tabMasterGain.gain.setTargetAtTime(volOut1, audioCtx.currentTime, 0.06);
+            tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, volOutA), audioCtx.currentTime, 0.06);
           }
         } else if (!startedTrackB) {
-          // 14s: Dispara a Música B em fade-in intercalado (começando suave em 18%)
+          // 14s: Dispara a próxima faixa (Vinil B) em fade-in junto com o fade-out do Vinil A
           startedTrackB = true;
-          setSpotifySdkVolume(0.18);
+          const volStartB = 0.14 * volDeckB;
+          setSpotifySdkVolume(volStartB);
           if (isSimulating || !webDeviceId) {
-            tabMasterGain.gain.setTargetAtTime(0.18, audioCtx.currentTime, 0.06);
+            tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, volStartB), audioCtx.currentTime, 0.06);
           }
           advanceToNextTrack();
         } else {
-          // 14s -> 30s: Fade-in progressivo da Música B (18% -> 100%)
+          // 14s -> 30s: Fade-in simultâneo da próxima faixa (Vinil B) enquanto o cross/cauda do Vinil A faz fade-out até 0%
           const pIn = Math.min(1, (elapsedMs - trackBStartMs) / (totalMs - trackBStartMs));
-          const volIn = 0.18 + Math.pow(pIn, 0.85) * 0.82;
-          setSpotifySdkVolume(volIn);
+          const volInB = (0.14 + Math.pow(pIn, 0.85) * 0.86) * volDeckB;
+          setSpotifySdkVolume(volInB);
           if (isSimulating || !webDeviceId) {
-            tabMasterGain.gain.setTargetAtTime(volIn, audioCtx.currentTime, 0.06);
+            tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, volInB), audioCtx.currentTime, 0.06);
           }
         }
       }, 80);
