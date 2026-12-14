@@ -7,6 +7,7 @@
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#1976D2" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script src="https://sdk.scdn.co/spotify-player.js"></script>
   <style>
     :root {
       --primary: #1976D2;
@@ -133,6 +134,15 @@
       border-radius: 6px;
       font-size: 0.84rem;
     }
+    .alert-banner {
+      background: #FEF3C7;
+      border: 1px solid #F59E0B;
+      color: #92400E;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      display: none;
+    }
     .playlist-list {
       max-height: 280px;
       overflow-y: auto;
@@ -158,14 +168,16 @@
 </head>
 <body>
   <div class="container">
+    <div id="browserWarning" class="alert-banner"></div>
+
     <header>
       <div class="brand">
         <h1>xbeat</h1>
-        <span class="badge">Auto-DJ PWA • Tab Audio + Web Audio DSP</span>
+        <span class="badge" id="playerDeviceBadge">Player Web: Inicializando...</span>
       </div>
       <div class="input-row">
         <button id="btnAuth" class="secondary">1. Conectar Spotify</button>
-        <button id="btnCapture">2. Capturar Áudio da Aba</button>
+        <button id="btnCapture">2. Capturar Áudio Desta Aba</button>
       </div>
     </header>
 
@@ -173,7 +185,7 @@
       <div class="card-title">Playlist do Spotify & Configuração</div>
       <div class="input-row" style="margin-bottom: 10px;">
         <input type="text" id="clientIdInput" placeholder="Spotify Client ID (pré-configurado)" />
-        <input type="text" id="getSongBpmKeyInput" placeholder="GetSongBPM API Key (opcional)" />
+        <input type="text" id="sonovaultKeyInput" placeholder="Sonovault API Key (opcional — sonovault.now)" />
         <button id="btnSaveClient" class="secondary">Salvar Chaves</button>
       </div>
 
@@ -190,7 +202,7 @@
         <button id="btnDemoPlaylist" class="secondary">Playlist Demo (Sem Login)</button>
       </div>
       <p class="help-text" id="authStatus">
-        Redirect URI para cadastrar no Spotify Dashboard: <strong id="redirectUriLabel"></strong>
+        Redirect URI: <strong id="redirectUriLabel"></strong>
       </p>
     </div>
 
@@ -236,13 +248,23 @@
     </div>
 
     <footer>
-      xbeat PWA • Processamento local via Web Audio API • <a href="https://getsongbpm.com" target="_blank" rel="noopener">BPM data by GetSongBPM</a> &amp; AcousticBrainz
+      xbeat PWA • Spotify Web Playback SDK + Web Audio DSP • BPM via ReccoBeats, AcousticBrainz &amp; Sonovault
     </footer>
   </div>
 
   <script>
     // =========================================================================
-    // 1. CHAVES LOCAIS & SPOTIFY OAUTH PKCE (CLIENT ID PRÉ-CONFIGURADO)
+    // DETECÇÃO DE NAVEGADOR (AVISO PARA SAFARI)
+    // =========================================================================
+    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+    if (isSafari) {
+      const warn = document.getElementById('browserWarning');
+      warn.style.display = 'block';
+      warn.innerHTML = '<strong>Aviso Safari:</strong> O Safari bloqueia a captura de áudio de abas (Tab Audio) e o Web Playback SDK. Para ouvir o áudio e as transições DSP no Mac, abra esta página no <strong>Google Chrome</strong>, <strong>Brave</strong> ou <strong>Edge</strong>.';
+    }
+
+    // =========================================================================
+    // 1. CHAVES LOCAIS & SPOTIFY OAUTH PKCE
     // =========================================================================
     const DEFAULT_SPOTIFY_CLIENT_ID = 'afb689f134994e2e893d189720dadc01';
 
@@ -254,14 +276,14 @@
     document.getElementById('redirectUriLabel').textContent = REDIRECT_URI;
 
     const clientIdInput = document.getElementById('clientIdInput');
-    const getSongBpmKeyInput = document.getElementById('getSongBpmKeyInput');
+    const sonovaultKeyInput = document.getElementById('sonovaultKeyInput');
 
     clientIdInput.value = localStorage.getItem('xbeat_client_id') || DEFAULT_SPOTIFY_CLIENT_ID;
-    getSongBpmKeyInput.value = localStorage.getItem('xbeat_getsongbpm_key') || '';
+    sonovaultKeyInput.value = localStorage.getItem('xbeat_sonovault_key') || '';
 
     document.getElementById('btnSaveClient').onclick = () => {
       localStorage.setItem('xbeat_client_id', clientIdInput.value.trim() || DEFAULT_SPOTIFY_CLIENT_ID);
-      localStorage.setItem('xbeat_getsongbpm_key', getSongBpmKeyInput.value.trim());
+      localStorage.setItem('xbeat_sonovault_key', sonovaultKeyInput.value.trim());
       alert('Chaves salvas localmente no navegador!');
     };
 
@@ -290,7 +312,7 @@
       const codeChallenge = base64encode(hashed);
       localStorage.setItem('xbeat_code_verifier', codeVerifier);
 
-      const scope = 'playlist-read-private playlist-read-collaborative user-library-read user-read-playback-state user-modify-playback-state';
+      const scope = 'streaming user-read-email user-read-private playlist-read-private playlist-read-collaborative user-library-read user-read-playback-state user-modify-playback-state';
       const authUrl = new URL('https://accounts.spotify.com/authorize');
       authUrl.search = new URLSearchParams({
         response_type: 'code',
@@ -301,6 +323,54 @@
         redirect_uri: REDIRECT_URI,
       });
       window.location.href = authUrl.toString();
+    };
+
+    // =========================================================================
+    // SPOTIFY WEB PLAYBACK SDK (TOCA DIRETO NESTA ABA DO NAVEGADOR)
+    // =========================================================================
+    let spotifyPlayer = null;
+    let webDeviceId = null;
+
+    window.onSpotifyWebPlaybackSDKReady = () => {
+      const token = localStorage.getItem('xbeat_token');
+      if (!token) {
+        document.getElementById('playerDeviceBadge').textContent = 'Player Web: Aguardando Login';
+        return;
+      }
+
+      spotifyPlayer = new Spotify.Player({
+        name: 'xbeat Auto-DJ Web Player',
+        getOAuthToken: cb => { cb(localStorage.getItem('xbeat_token')); },
+        volume: 0.9
+      });
+
+      spotifyPlayer.addListener('ready', ({ device_id }) => {
+        webDeviceId = device_id;
+        const badge = document.getElementById('playerDeviceBadge');
+        badge.textContent = '✓ Player Web Ativo Nesta Aba';
+        badge.style.background = '#DCFCE7';
+        badge.style.color = '#166534';
+      });
+
+      spotifyPlayer.addListener('not_ready', () => {
+        webDeviceId = null;
+        document.getElementById('playerDeviceBadge').textContent = 'Player Web Offline';
+      });
+
+      spotifyPlayer.addListener('initialization_error', () => {
+        document.getElementById('playerDeviceBadge').textContent = 'SDK: Use Chrome/Brave';
+      });
+
+      spotifyPlayer.addListener('authentication_error', () => {
+        document.getElementById('playerDeviceBadge').textContent = 'Token Expirado — Reconecte';
+      });
+
+      spotifyPlayer.addListener('player_state_changed', state => {
+        if (!state) return;
+        trackElapsedSec = state.position / 1000;
+      });
+
+      spotifyPlayer.connect();
     };
 
     async function handleAuthCallback() {
@@ -327,6 +397,7 @@
         window.history.replaceState({}, document.title, REDIRECT_URI);
         document.getElementById('authStatus').innerHTML = '<strong style="color:var(--success)">✓ Conectado ao Spotify!</strong> Selecione ou cole o link da playlist.';
         loadUserPlaylistsDropdown();
+        if (window.Spotify && !spotifyPlayer) window.onSpotifyWebPlaybackSDKReady();
       }
     }
     handleAuthCallback();
@@ -340,7 +411,6 @@
       return match ? match[1] : url.trim();
     }
 
-    // Carrega playlists próprias do usuário no dropdown (funciona mesmo em Dev Mode)
     async function loadUserPlaylistsDropdown() {
       const token = localStorage.getItem('xbeat_token');
       if (!token) return;
@@ -365,7 +435,7 @@
     };
 
     // =========================================================================
-    // 2. RESOLUÇÃO DE BPM EM CASCATA (CORS-SAFE PARA GITHUB PAGES)
+    // 2. RESOLUÇÃO DE BPM EM CASCATA (RECCOBEATS -> SONOVAULT -> ACOUSTICBRAINZ)
     // =========================================================================
     const bpmCache = JSON.parse(localStorage.getItem('xbeat_bpm_cache') || '{}');
 
@@ -382,23 +452,46 @@
       return 118 + (Math.abs(hash) % 15);
     }
 
-    async function fetchFromGetSongBpm(cleanTitle, artistName, apiKey) {
-      if (!apiKey) return null;
+    async function fetchBatchFromReccoBeats(spotifyTrackIds) {
+      const map = {};
+      if (!spotifyTrackIds.length) return map;
       try {
-        const lookup = encodeURIComponent(`song:${cleanTitle} artist:${artistName}`);
-        const url = `https://api.getsong.co/search/?api_key=${encodeURIComponent(apiKey)}&type=both&lookup=${lookup}`;
-        const res = await fetch(url);
-        if (!res.ok) return null;
-
-        const data = await res.json();
-        const results = Array.isArray(data.search) ? data.search : [];
-        for (const item of results) {
-          const tempo = Number(item.tempo);
-          if (tempo && tempo > 50 && tempo < 220) {
-            return Math.round(tempo);
+        const chunks = [];
+        for (let i = 0; i < spotifyTrackIds.length; i += 20) {
+          chunks.push(spotifyTrackIds.slice(i, i + 20));
+        }
+        for (const chunk of chunks) {
+          const res = await fetch(`https://api.reccobeats.com/v1/audio-features?ids=${chunk.join(',')}`);
+          if (res.ok) {
+            const json = await res.json();
+            const list = Array.isArray(json.content) ? json.content : (Array.isArray(json) ? json : []);
+            for (const item of list) {
+              const spId = item.href ? item.href.split('/').pop() : item.id;
+              if (spId && item.tempo && item.tempo > 50 && item.tempo < 220) {
+                map[spId] = Math.round(item.tempo);
+              }
+            }
           }
         }
-      } catch (err) {}
+      } catch (e) {}
+      return map;
+    }
+
+    async function fetchFromSonovault(cleanTitle, artistName, apiKey) {
+      if (!apiKey) return null;
+      try {
+        const q = encodeURIComponent(`${artistName} ${cleanTitle}`);
+        const res = await fetch(`https://api.sonovault.now/v1/tracks/search?q=${q}&limit=1`, {
+          headers: { 'x-api-key': apiKey }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const tracks = data.tracks || data.data || [];
+          if (tracks[0] && tracks[0].bpm > 50 && tracks[0].bpm < 220) {
+            return Math.round(tracks[0].bpm);
+          }
+        }
+      } catch (e) {}
       return null;
     }
 
@@ -432,7 +525,11 @@
       return null;
     }
 
-    async function resolveTrackBpm(trackName, artistName) {
+    async function resolveTrackBpm(trackObj, reccoMap) {
+      const trackName = trackObj.name;
+      const artistName = trackObj.artists?.[0]?.name || '';
+      const spotifyId = trackObj.id;
+
       const cleanTitle = trackName
         .replace(/\s*[\(\[].*?[\)\]]/g, '')
         .replace(/\s-\s.*$/g, '')
@@ -443,11 +540,16 @@
         return { bpm: bpmCache[cacheKey], source: 'cache' };
       }
 
-      const getSongBpmKey = localStorage.getItem('xbeat_getsongbpm_key') || '';
-      const gsbBpm = await fetchFromGetSongBpm(cleanTitle, artistName, getSongBpmKey);
-      if (gsbBpm) {
-        saveBpmCache(cacheKey, gsbBpm);
-        return { bpm: gsbBpm, source: 'getsongbpm' };
+      if (spotifyId && reccoMap[spotifyId]) {
+        saveBpmCache(cacheKey, reccoMap[spotifyId]);
+        return { bpm: reccoMap[spotifyId], source: 'reccobeats' };
+      }
+
+      const sonovaultKey = localStorage.getItem('xbeat_sonovault_key') || '';
+      const svBpm = await fetchFromSonovault(cleanTitle, artistName, sonovaultKey);
+      if (svBpm) {
+        saveBpmCache(cacheKey, svBpm);
+        return { bpm: svBpm, source: 'sonovault' };
       }
 
       const abBpm = await fetchFromAcousticBrainz(cleanTitle, artistName);
@@ -526,7 +628,7 @@
         });
         const audioTracks = stream.getAudioTracks();
         if (audioTracks.length === 0) {
-          alert('Marque a opção "Compartilhar áudio da guia" ao selecionar a aba do Spotify.');
+          alert('Marque a opção "Compartilhar áudio da guia" ao selecionar esta aba (ou a aba do Spotify).');
           return;
         }
         stream.getVideoTracks().forEach(t => t.stop());
@@ -535,10 +637,11 @@
         tabSource = audioCtx.createMediaStreamSource(new MediaStream(audioTracks));
         tabSource.connect(tabFilter);
         isSimulating = false;
-        document.getElementById('btnCapture').textContent = '✓ Aba Capturada';
+        document.getElementById('btnCapture').textContent = '✓ Áudio Capturado';
         document.getElementById('btnCapture').style.background = 'var(--success)';
+        document.getElementById('dspState').textContent = 'DSP: PASS-THROUGH (LIVE)';
       } catch (err) {
-        alert('Captura cancelada ou não suportada neste navegador: ' + err.message);
+        alert('Captura não suportada neste navegador (use Chrome/Brave/Edge): ' + err.message);
       }
     };
 
@@ -630,7 +733,7 @@
     }
 
     // =========================================================================
-    // 4. CARREGAMENTO E CONTROLE DA PLAYLIST (FALLBACK /items + /tracks)
+    // 4. CARREGAMENTO E CONTROLE DA PLAYLIST
     // =========================================================================
     async function fetchPlaylistTracks(playlistId, token) {
       const endpoints = [
@@ -665,19 +768,24 @@
       const btn = document.getElementById('btnLoadPlaylist');
       btn.disabled = true;
       try {
+        btn.textContent = 'Lendo faixas...';
         const items = await fetchPlaylistTracks(playlistId, token);
 
+        const rawTracks = items
+          .map(entry => entry.track || entry.item)
+          .filter(t => t && t.name);
+
+        btn.textContent = 'Buscando BPMs...';
+        const trackIds = rawTracks.map(t => t.id).filter(Boolean);
+        const reccoMap = await fetchBatchFromReccoBeats(trackIds);
+
         const loaded = [];
-        for (let i = 0; i < items.length; i++) {
-          const entry = items[i];
-          const t = entry.track || entry.item;
-          if (!t || !t.name) continue;
-
+        for (let i = 0; i < rawTracks.length; i++) {
+          const t = rawTracks[i];
           const artist = (t.artists || []).map(a => a.name).join(', ');
-          const primaryArtist = t.artists?.[0]?.name || '';
 
-          btn.textContent = `Analisando (${i + 1}/${items.length})...`;
-          const result = await resolveTrackBpm(t.name, primaryArtist);
+          btn.textContent = `Analisando (${i + 1}/${rawTracks.length})...`;
+          const result = await resolveTrackBpm(t, reccoMap);
 
           loaded.push({
             uri: t.uri,
@@ -770,7 +878,12 @@
       }
       const token = localStorage.getItem('xbeat_token');
       if (!token) return;
-      await fetch('https://api.spotify.com/v1/me/player/play', {
+
+      const endpoint = webDeviceId
+        ? `https://api.spotify.com/v1/me/player/play?device_id=${webDeviceId}`
+        : 'https://api.spotify.com/v1/me/player/play';
+
+      await fetch(endpoint, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ uris: [curr.uri] })
@@ -827,8 +940,11 @@
       playCurrentTrackOnSpotify();
     }
 
-    document.getElementById('btnPlaySet').onclick = () => {
+    document.getElementById('btnPlaySet').onclick = async () => {
       initAudioContext();
+      if (spotifyPlayer) {
+        await spotifyPlayer.activateElement();
+      }
       isPlaying = !isPlaying;
       document.getElementById('btnPlaySet').textContent = isPlaying ? '⏸ Pausar Set' : '▶ Continuar Set';
       if (isPlaying) {
@@ -857,6 +973,8 @@
             }
           }, 250);
         }
+      } else if (spotifyPlayer) {
+        spotifyPlayer.pause();
       }
     };
 
