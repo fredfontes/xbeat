@@ -1125,6 +1125,120 @@
     .q-tag.curr { color: var(--cyan); border: 1px solid rgba(0,229,255,0.4); }
     .q-tag.next { color: var(--acid); border: 1px solid rgba(57,255,20,0.4); }
 
+
+    .vinyl {
+      cursor: grab;
+      touch-action: none;
+      z-index: 5;
+    }
+    .vinyl:active, .vinyl.scratching {
+      cursor: grabbing;
+    }
+    .vinyl-marker {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 6px;
+      height: 26px;
+      border-radius: 3px;
+      background: var(--cyan);
+      box-shadow: 0 0 10px var(--cyan);
+      pointer-events: none;
+    }
+    .vinyl.acid-vinyl .vinyl-marker {
+      background: var(--acid);
+      box-shadow: 0 0 10px var(--acid);
+    }
+    .controls-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: #0D1014;
+      border: 1px solid #222830;
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .control-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.58rem;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+    }
+    .control-val {
+      color: #E2E8F0;
+    }
+    input[type="range"].dj-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: #232A34;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].dj-slider.cyan::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan);
+      cursor: pointer;
+    }
+    input[type="range"].dj-slider.acid::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--acid);
+      box-shadow: 0 0 8px var(--acid);
+      cursor: pointer;
+    }
+    input[type="range"].dj-slider.amber::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 8px var(--amber);
+      cursor: pointer;
+    }
+    .scratch-pad-btn {
+      width: 100%;
+      padding: 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      background: rgba(0, 229, 255, 0.08);
+      color: var(--cyan);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.62rem;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .scratch-pad-btn.acid-pad {
+      border-color: rgba(57, 255, 20, 0.45);
+      background: rgba(57, 255, 20, 0.08);
+      color: var(--acid);
+    }
+    .scratch-pad-btn.active-scratch {
+      background: var(--amber);
+      border-color: var(--amber);
+      color: #090C0F;
+      box-shadow: 0 0 14px var(--amber-glow);
+    }
+
   </style>
 </head>
 <body>
@@ -1216,7 +1330,7 @@
         <div class="turntable-stage">
           <div class="platter-ring cyan">
             <div class="strobe-dots"></div>
-            <div class="vinyl" id="vinylLeft"></div>
+            <div class="vinyl" id="vinylLeft"><div class="vinyl-marker"></div></div>
 
             <div class="vinyl-overlay">
               <div class="track-name" id="nowTitle">Nenhuma faixa</div>
@@ -1250,18 +1364,28 @@
         <div class="mixer-eq-row">
           <div class="vu-meter" id="vuLeft"></div>
 
-          <div class="knob-col">
-            <div class="knob-wrap"><div class="knob cyan"></div><span class="knob-label">GAIN</span></div>
-            <div class="knob-wrap"><div class="knob cyan"></div><span class="knob-label">HI</span></div>
-            <div class="knob-wrap"><div class="knob cyan"></div><span class="knob-label">MID</span></div>
-            <div class="knob-wrap"><div class="knob cyan"></div><span class="knob-label">LOW</span></div>
+          <div class="controls-col">
+            <div class="control-group">
+              <div class="control-top mono"><span>VOL A</span><span class="control-val" id="volAVal">100%</span></div>
+              <input type="range" id="volASlider" class="dj-slider cyan" min="0" max="100" value="100" />
+            </div>
+            <div class="control-group">
+              <div class="control-top mono"><span>DIST A</span><span class="control-val" id="distAVal">0%</span></div>
+              <input type="range" id="distASlider" class="dj-slider amber" min="0" max="100" value="0" />
+            </div>
+            <button type="button" id="scratchPadA" class="scratch-pad-btn">SCRATCH A</button>
           </div>
 
-          <div class="knob-col">
-            <div class="knob-wrap"><div class="knob acid"></div><span class="knob-label">GAIN</span></div>
-            <div class="knob-wrap"><div class="knob acid"></div><span class="knob-label">HI</span></div>
-            <div class="knob-wrap"><div class="knob acid"></div><span class="knob-label">MID</span></div>
-            <div class="knob-wrap"><div class="knob acid"></div><span class="knob-label">LOW</span></div>
+          <div class="controls-col">
+            <div class="control-group">
+              <div class="control-top mono"><span>VOL B</span><span class="control-val" id="volBVal">100%</span></div>
+              <input type="range" id="volBSlider" class="dj-slider acid" min="0" max="100" value="100" />
+            </div>
+            <div class="control-group">
+              <div class="control-top mono"><span>DIST B</span><span class="control-val" id="distBVal">0%</span></div>
+              <input type="range" id="distBSlider" class="dj-slider amber" min="0" max="100" value="0" />
+            </div>
+            <button type="button" id="scratchPadB" class="scratch-pad-btn acid-pad">SCRATCH B</button>
           </div>
 
           <div class="vu-meter" id="vuRight"></div>
@@ -1289,7 +1413,7 @@
         <div class="turntable-stage">
           <div class="platter-ring acid">
             <div class="strobe-dots"></div>
-            <div class="vinyl" id="vinylRight"></div>
+            <div class="vinyl acid-vinyl" id="vinylRight"><div class="vinyl-marker"></div></div>
 
             <div class="vinyl-overlay">
               <div class="track-name" id="nextTitle">—</div>
@@ -2699,6 +2823,227 @@
 
       requestAnimationFrame(render);
     })();
+
+
+    // =========================================================================
+    // CONTROLES REAIS: VOLUME, DISTORÇÃO (WAVESHAPER) & SCRATCH NO VINIL
+    // =========================================================================
+    let volDeckA = 1.0;
+    let volDeckB = 1.0;
+    let distDeckA = 0.0;
+    let distDeckB = 0.0;
+    let isScratching = false;
+    let scratchDeck = 'A';
+    let lastScratchAngle = 0;
+    let lastScratchX = 0;
+    let lastScratchTickMs = 0;
+    let vinylAngleA = 0;
+    let vinylAngleB = 0;
+    let lastFrameMs = performance.now();
+
+    let distortionNode = null;
+
+    function makeDistortionCurve(amount01) {
+      const k = amount01 * 140;
+      const nSamples = 44100;
+      const curve = new Float32Array(nSamples);
+      for (let i = 0; i < nSamples; i++) {
+        const x = (i * 2) / nSamples - 1;
+        curve[i] = k <= 0.01 ? x : ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+      }
+      return curve;
+    }
+
+    function ensureDistortionNode() {
+      if (!audioCtx || distortionNode) return;
+      distortionNode = audioCtx.createWaveShaper();
+      distortionNode.curve = makeDistortionCurve(0);
+      distortionNode.oversample = '4x';
+      try {
+        tabFilter.disconnect(tabMasterGain);
+        tabFilter.disconnect(tabDelay);
+        tabFilter.connect(distortionNode);
+        distortionNode.connect(tabMasterGain);
+        distortionNode.connect(tabDelay);
+      } catch (e) {}
+    }
+
+    function applyDeckFxState() {
+      ensureDistortionNode();
+      const activeDist = isTransitioning ? Math.max(distDeckA, distDeckB) : distDeckA;
+      if (distortionNode) {
+        distortionNode.curve = makeDistortionCurve(activeDist);
+      }
+      const activeVol = isTransitioning ? Math.max(volDeckA, volDeckB) : volDeckA;
+      if (!isTransitioning) {
+        setSpotifySdkVolume(activeVol);
+        if (tabMasterGain && (isSimulating || !webDeviceId)) {
+          tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, activeVol), audioCtx ? audioCtx.currentTime : 0, 0.04);
+        }
+      }
+    }
+
+    function triggerScratchSound(velocityNorm, deckId) {
+      initAudioContext();
+      ensureDistortionNode();
+      const now = audioCtx.currentTime;
+      const absV = Math.min(2.5, Math.abs(velocityNorm));
+      if (absV < 0.04) return;
+
+      const baseFreq = deckId === 'A'
+        ? ((extractedBeatProfile?.kickFreqHz || 56) * 2.2)
+        : (((46 + ((nextIndex * 11 + (playlist[nextIndex]?.bpm || 126)) % 24))) * 2.4);
+
+      const startFreq = Math.max(55, Math.min(950, baseFreq * (velocityNorm > 0 ? 1.45 : 0.65)));
+      const endFreq = Math.max(45, Math.min(1200, baseFreq * (velocityNorm > 0 ? 0.72 : 1.55)));
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(startFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.09);
+
+      const distAmount = deckId === 'A' ? distDeckA : distDeckB;
+      const volScale = deckId === 'A' ? volDeckA : volDeckB;
+      const peakGain = Math.min(0.32, (0.08 + absV * 0.16) * volScale * (1 + distAmount * 0.6));
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(peakGain, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+
+      osc.connect(gain);
+      gain.connect(distortionNode || analyser);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+
+    function getPointerAngleDeg(el, clientX, clientY) {
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      return Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
+    }
+
+    function bindVinylScratch(vinylEl, deckId) {
+      if (!vinylEl) return;
+      vinylEl.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        initAudioContext();
+        isScratching = true;
+        scratchDeck = deckId;
+        vinylEl.classList.add('scratching');
+        vinylEl.setPointerCapture(e.pointerId);
+        lastScratchAngle = getPointerAngleDeg(vinylEl, e.clientX, e.clientY);
+        lastScratchX = e.clientX;
+        lastScratchTickMs = performance.now();
+      });
+
+      vinylEl.addEventListener('pointermove', (e) => {
+        if (!isScratching || scratchDeck !== deckId) return;
+        const ang = getPointerAngleDeg(vinylEl, e.clientX, e.clientY);
+        let deltaAng = ang - lastScratchAngle;
+        if (deltaAng > 180) deltaAng -= 360;
+        if (deltaAng < -180) deltaAng += 360;
+        lastScratchAngle = ang;
+
+        const dx = e.clientX - lastScratchX;
+        lastScratchX = e.clientX;
+
+        if (deckId === 'A') {
+          vinylAngleA += deltaAng;
+          vinylEl.style.transform = `rotate(${vinylAngleA.toFixed(1)}deg)`;
+        } else {
+          vinylAngleB += deltaAng;
+          vinylEl.style.transform = `rotate(${vinylAngleB.toFixed(1)}deg)`;
+        }
+
+        const nowMs = performance.now();
+        if (nowMs - lastScratchTickMs > 45) {
+          lastScratchTickMs = nowMs;
+          triggerScratchSound((deltaAng / 12) + (dx / 24), deckId);
+        }
+      });
+
+      const endScratch = (e) => {
+        if (!isScratching || scratchDeck !== deckId) return;
+        isScratching = false;
+        vinylEl.classList.remove('scratching');
+        try { vinylEl.releasePointerCapture(e.pointerId); } catch (err) {}
+      };
+
+      vinylEl.addEventListener('pointerup', endScratch);
+      vinylEl.addEventListener('pointercancel', endScratch);
+    }
+
+    function bindScratchPad(padEl, deckId) {
+      if (!padEl) return;
+      padEl.addEventListener('pointerdown', (e) => {
+        initAudioContext();
+        isScratching = true;
+        scratchDeck = deckId;
+        padEl.classList.add('active-scratch');
+        padEl.setPointerCapture(e.pointerId);
+        lastScratchX = e.clientX;
+        lastScratchTickMs = performance.now();
+        triggerScratchSound(0.9, deckId);
+      });
+
+      padEl.addEventListener('pointermove', (e) => {
+        if (!isScratching || scratchDeck !== deckId) return;
+        const dx = e.clientX - lastScratchX;
+        lastScratchX = e.clientX;
+        if (deckId === 'A') {
+          vinylAngleA += dx * 1.4;
+          document.getElementById('vinylLeft').style.transform = `rotate(${vinylAngleA.toFixed(1)}deg)`;
+        } else {
+          vinylAngleB += dx * 1.4;
+          document.getElementById('vinylRight').style.transform = `rotate(${vinylAngleB.toFixed(1)}deg)`;
+        }
+        const nowMs = performance.now();
+        if (nowMs - lastScratchTickMs > 45) {
+          lastScratchTickMs = nowMs;
+          triggerScratchSound(dx / 16, deckId);
+        }
+      });
+
+      const stopPad = (e) => {
+        if (!isScratching || scratchDeck !== deckId) return;
+        isScratching = false;
+        padEl.classList.remove('active-scratch');
+        try { padEl.releasePointerCapture(e.pointerId); } catch (err) {}
+      };
+
+      padEl.addEventListener('pointerup', stopPad);
+      padEl.addEventListener('pointercancel', stopPad);
+    }
+
+    bindVinylScratch(document.getElementById('vinylLeft'), 'A');
+    bindVinylScratch(document.getElementById('vinylRight'), 'B');
+    bindScratchPad(document.getElementById('scratchPadA'), 'A');
+    bindScratchPad(document.getElementById('scratchPadB'), 'B');
+
+    document.getElementById('volASlider').oninput = (e) => {
+      volDeckA = Number(e.target.value) / 100;
+      document.getElementById('volAVal').textContent = `${e.target.value}%`;
+      applyDeckFxState();
+    };
+    document.getElementById('volBSlider').oninput = (e) => {
+      volDeckB = Number(e.target.value) / 100;
+      document.getElementById('volBVal').textContent = `${e.target.value}%`;
+      applyDeckFxState();
+    };
+    document.getElementById('distASlider').oninput = (e) => {
+      initAudioContext();
+      distDeckA = Number(e.target.value) / 100;
+      document.getElementById('distAVal').textContent = `${e.target.value}%`;
+      applyDeckFxState();
+    };
+    document.getElementById('distBSlider').oninput = (e) => {
+      initAudioContext();
+      distDeckB = Number(e.target.value) / 100;
+      document.getElementById('distBVal').textContent = `${e.target.value}%`;
+      applyDeckFxState();
+    };
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
