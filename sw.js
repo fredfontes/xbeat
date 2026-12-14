@@ -1,4 +1,4 @@
-const CACHE_NAME = 'xbeat-v1.30';
+const CACHE_NAME = 'xbeat-v1.32';
 const ASSETS = [
   './',
   './index.html',

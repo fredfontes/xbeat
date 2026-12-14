@@ -1561,7 +1561,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.30</span>
+        <span class="version-tag mono">v1.32</span>
       </div>
       <p class="modal-subtitle">
         Conecte sua chave de desenvolvedor do Spotify para ligar a cabine Auto-DJ neste navegador.
@@ -1612,7 +1612,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.30</span>
+        <span class="version-tag mono">v1.32</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -2110,7 +2110,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.30 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.32 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -3725,14 +3725,8 @@
         updateAllSampleSlotsUI();
       }
 
-      // Congela o ring buffer (preservando o trecho 100% limpo sem scratch!) e aplica ducking suave no Deck A
+      // Congela o ring buffer (preservando o trecho 100% limpo sem scratch!) mantendo a música do Deck A tocando normalmente sem abaixar o volume
       isRecordingRing = false;
-      if (!isTransitioning) {
-        setSpotifySdkVolume(0.06);
-        if (tabMasterGain && (isSimulating || !webDeviceId)) {
-          tabMasterGain.gain.setTargetAtTime(0.06, audioCtx.currentTime, 0.02);
-        }
-      }
 
       const distBoost = 1 + distDeckB * 0.45;
       const targetVol = Math.min(1.25, 1.12 * volDeckB * distBoost);
@@ -3782,7 +3776,6 @@
         document.getElementById('tonearmRight').classList.remove('engaged');
         if (wasReal) {
           isRecordingRing = true;
-          applyDeckFxState();
         }
       }
     }
@@ -3999,20 +3992,24 @@
       let peakR = 0;
       let peakHoldL = 0;
       let peakHoldR = 0;
+      let avgBassL = 0.25;
 
-      // Converte RMS real (0.002 .. 0.45) em escala logarítmica estilo VU dB (0 .. 1)
+      // Converte RMS real em escala de VU com headroom real:
+      // Só bate no topo (1.0) em picos muito altos (~ -2 dB / ruído máximo)
       function rmsToMeterNorm(rms) {
-        if (rms < 0.003) return 0;
-        const db = 20 * Math.log10(rms); // ~ -50 dB (silêncio) até -4 dB (alto)
-        return Math.max(0, Math.min(1, (db + 46) / 40));
+        if (rms < 0.004) return 0;
+        const db = 20 * Math.log10(rms); // -48 dB (baixo) até -2 dB (talo)
+        const linear = Math.max(0, Math.min(1, (db + 38) / 36));
+        // Curva exponencial dá folga dinâmica: volume normal fica no meio, picos sobem pro âmbar
+        return Math.pow(linear, 1.85);
       }
 
-      // Mede energia de graves/kick (bins baixos) para dar punch visual real na batida
+      // Mede energia de graves/kick (bins baixos)
       function readBassNorm(node, buf) {
         if (!node || !buf) return 0;
         node.getByteFrequencyData(buf);
         let sum = 0;
-        const bins = Math.min(6, buf.length);
+        const bins = Math.min(5, buf.length);
         for (let i = 0; i < bins; i++) sum += buf[i];
         return (sum / (bins * 255));
       }
@@ -4038,34 +4035,34 @@
         }
 
         const tSec = ts / 1000;
-        // Pulso sincronizado exatamente ao BPM da faixa atual (Deck A) e próxima (Deck B)
         const beatPhaseA = (tSec * (currBpm / 60)) % 1;
-        const kickPulseA = Math.pow(1 - beatPhaseA, 3.0);
-        const offBeatA = Math.pow(1 - ((beatPhaseA + 0.5) % 1), 4.5);
+        const kickPulseA = Math.pow(1 - beatPhaseA, 3.4);
+        const offBeatA = Math.pow(1 - ((beatPhaseA + 0.5) % 1), 5.0);
 
         const beatPhaseB = (tSec * (nextBpm / 60)) % 1;
-        const kickPulseB = Math.pow(1 - beatPhaseB, 3.0);
+        const kickPulseB = Math.pow(1 - beatPhaseB, 3.4);
 
         // 1) Leitura REAL do áudio capturado da aba (Spotify) via meterAnalyser (pré-mute)
         const liveTabRms = tabSource ? measureNodeRms(meterAnalyser, meterTimeData) : 0;
         const liveTabBass = tabSource ? readBassNorm(meterAnalyser, meterFreqData) : 0;
-        const hasLiveTabAudio = liveTabRms > 0.004;
+        const hasLiveTabAudio = liveTabRms > 0.005;
+
+        // Transiente de grave (quanto a batida atual passou da média recente)
+        avgBassL = avgBassL * 0.92 + liveTabBass * 0.08;
+        const bassPunch = Math.max(0, (liveTabBass - avgBassL) * 1.9);
 
         // 2) Leitura REAL do motor DSP (scratch no Vinil B, samples gravados e beats de transição)
         const dspRms = measureNodeRms(analyser, timeDomainData);
-        const dspBass = readBassNorm(analyser, freqData);
-        const hasDspAudio = dspRms > 0.004;
+        const hasDspAudio = dspRms > 0.005;
         const hasSamplePlaying = Boolean(activeCleanPlaySources[0] || activeCleanPlaySources[1]);
 
         // --- CÁLCULO DO VU ESQUERDO (DECK A) ---
         let targetL = 0;
         if (hasLiveTabAudio) {
-          // Medição real de volume/ruído + punch dos graves da música tocando
           const realDb = rmsToMeterNorm(liveTabRms);
-          targetL = Math.min(1, realDb * 0.72 + liveTabBass * 0.38);
+          targetL = Math.min(1, realDb * 0.85 + bassPunch * 0.45);
         } else if (isPlaying) {
-          // Fallback sincronizado fielmente ao BPM atual da música + modulação pelo VOL A
-          const groove = 0.28 + kickPulseA * 0.58 + offBeatA * 0.14;
+          const groove = 0.16 + kickPulseA * 0.52 + offBeatA * 0.12;
           targetL = groove * volDeckA;
         }
 
@@ -4073,22 +4070,21 @@
         let targetR = 0;
         if (isScratching || hasSamplePlaying) {
           if (hasDspAudio) {
-            targetR = Math.min(1, rmsToMeterNorm(dspRms) * 0.78 + dspBass * 0.30);
+            targetR = Math.min(1, rmsToMeterNorm(dspRms) * 0.95);
           } else {
-            targetR = Math.min(1, Math.abs(scratchRate) * 0.35 * volDeckB);
+            targetR = Math.min(1, Math.abs(scratchRate) * 0.28 * volDeckB);
           }
         } else if (isTransitioning) {
           if (hasDspAudio) {
-            targetR = Math.min(1, rmsToMeterNorm(dspRms) * 0.70 + dspBass * 0.35);
+            targetR = Math.min(1, rmsToMeterNorm(dspRms) * 0.88 + bassPunch * 0.35);
           } else {
-            targetR = (0.25 + kickPulseB * 0.65) * volDeckB;
+            targetR = (0.18 + kickPulseB * 0.58) * volDeckB;
           }
         } else if (hasLiveTabAudio) {
-          // Canal direito acompanha o estéreo/nível real da pista com leve variação nos agudos
           const realDb = rmsToMeterNorm(liveTabRms);
-          targetR = Math.min(1, realDb * 0.68 + liveTabBass * 0.30) * volDeckB;
+          targetR = Math.min(1, realDb * 0.80 + bassPunch * 0.38) * volDeckB;
         } else if (isPlaying) {
-          const grooveR = 0.22 + kickPulseA * 0.52 + offBeatA * 0.18;
+          const grooveR = 0.14 + kickPulseA * 0.46 + offBeatA * 0.14;
           targetR = grooveR * volDeckB;
         }
 
