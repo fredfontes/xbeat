@@ -1611,6 +1611,59 @@
       display: none;
     }
 
+
+    .auth-choice-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .auth-choice-btn {
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid #2C3542;
+      background: #0D1116;
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .auth-choice-btn:hover {
+      border-color: #475569;
+      color: var(--text);
+    }
+    .auth-choice-btn.active {
+      border-color: var(--cyan);
+      background: rgba(0, 229, 255, 0.14);
+      color: var(--cyan);
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.2);
+    }
+    .auth-choice-pane.hidden {
+      display: none;
+    }
+    .btn-spotify-switch {
+      flex: 1.2;
+      min-width: 210px;
+      background: rgba(57, 255, 20, 0.12);
+      border: 1px solid rgba(57, 255, 20, 0.5);
+      color: var(--acid);
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-spotify-switch:hover {
+      background: rgba(57, 255, 20, 0.22);
+      box-shadow: 0 0 12px rgba(57, 255, 20, 0.25);
+    }
+
   </style>
 </head>
 <body>
@@ -1619,61 +1672,65 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.36</span>
+        <span class="version-tag mono">v1.38</span>
       </div>
       <p class="modal-subtitle">
-        Cole uma <strong>playlist do YouTube</strong> para entrar na hora ou conecte seu <strong>Spotify Client ID</strong>.
+        Escolha como deseja iniciar a cabine: conectando a <strong>API do Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
       </p>
 
-      <div class="field-header">
-        <label class="field-label" for="modalYoutubeUrlInput">Playlist do YouTube (Acesso Direto)</label>
-      </div>
-      <input
-        type="text"
-        id="modalYoutubeUrlInput"
-        class="modal-input"
-        placeholder="https://www.youtube.com/playlist?list=..."
-        autocomplete="off"
-        spellcheck="false"
-        style="margin-bottom: 14px;"
-      />
-
-      <div style="text-align:center; font-size:0.68rem; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin: 2px 0 12px;">
-        — ou conectar Spotify —
+      <div class="auth-choice-tabs" role="tablist">
+        <button type="button" id="tabChoiceYoutube" class="auth-choice-btn active" role="tab" aria-selected="true">Playlist do YouTube</button>
+        <button type="button" id="tabChoiceSpotify" class="auth-choice-btn" role="tab" aria-selected="false">API do Spotify</button>
       </div>
 
-      <div class="field-header">
-        <label class="field-label" for="modalClientIdInput">Spotify Dev API Key</label>
-        <button type="button" id="btnHint" class="hint-btn" title="Como criar sua chave">i</button>
-      </div>
-
-      <div id="hintBalloon" class="hint-balloon">
-        <strong>Como criar sua Spotify Dev API Key (grátis):</strong>
-        <ol>
-          <li>Abra o Spotify Developer Dashboard no link abaixo e clique em <strong>Create app</strong>.</li>
-          <li>Marque <strong>Web API</strong> e <strong>Web Playback SDK</strong>.</li>
-          <li>Em <strong>Redirect URIs</strong>, adicione exatamente esta URL:</li>
-        </ol>
-        <div class="uri-copy-box mono">
-          <span id="modalRedirectUriText"></span>
-          <button type="button" id="btnCopyUri" class="btn-copy-uri">COPIAR</button>
+      <div id="paneChoiceYoutube" class="auth-choice-pane">
+        <div class="field-header">
+          <label class="field-label" for="modalYoutubeUrlInput">URL da Playlist do YouTube</label>
         </div>
-        <ol start="4">
-          <li>Salve, abra <strong>Settings</strong>, copie o <strong>Client ID</strong> e cole no campo abaixo.</li>
-        </ol>
-        <a class="hint-link" href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">
-          Abrir Spotify Developer Dashboard ↗
-        </a>
+        <input
+          type="text"
+          id="modalYoutubeUrlInput"
+          class="modal-input"
+          placeholder="https://www.youtube.com/playlist?list=..."
+          autocomplete="off"
+          spellcheck="false"
+        />
       </div>
 
-      <input
-        type="text"
-        id="modalClientIdInput"
-        class="modal-input"
-        placeholder="Cole aqui seu Spotify Client ID..."
-        autocomplete="off"
-        spellcheck="false"
-      />
+      <div id="paneChoiceSpotify" class="auth-choice-pane hidden">
+        <div class="field-header">
+          <label class="field-label" for="modalClientIdInput">Spotify Dev API Key</label>
+          <button type="button" id="btnHint" class="hint-btn" title="Como criar sua chave">i</button>
+        </div>
+
+        <div id="hintBalloon" class="hint-balloon">
+          <strong>Como criar sua Spotify Dev API Key (grátis):</strong>
+          <ol>
+            <li>Abra o Spotify Developer Dashboard no link abaixo e clique em <strong>Create app</strong>.</li>
+            <li>Marque <strong>Web API</strong> e <strong>Web Playback SDK</strong>.</li>
+            <li>Em <strong>Redirect URIs</strong>, adicione exatamente esta URL:</li>
+          </ol>
+          <div class="uri-copy-box mono">
+            <span id="modalRedirectUriText"></span>
+            <button type="button" id="btnCopyUri" class="btn-copy-uri">COPIAR</button>
+          </div>
+          <ol start="4">
+            <li>Salve, abra <strong>Settings</strong>, copie o <strong>Client ID</strong> e cole no campo abaixo.</li>
+          </ol>
+          <a class="hint-link" href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">
+            Abrir Spotify Developer Dashboard ↗
+          </a>
+        </div>
+
+        <input
+          type="text"
+          id="modalClientIdInput"
+          class="modal-input"
+          placeholder="Cole aqui seu Spotify Client ID..."
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
       <div id="modalError" class="modal-error">Cole uma URL de playlist do YouTube ou insira seu Spotify Client ID.</div>
 
       <button type="button" id="btnStartSetup" class="btn-start-setup">Ligar setup</button>
@@ -1687,7 +1744,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.36</span>
+        <span class="version-tag mono">v1.38</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1698,11 +1755,12 @@
     </header>
 
     <!-- PLAYLIST SELECTOR BAR -->
-    <section class="loader-bar">
+    <section class="loader-bar" id="playlistLoaderBar">
       <select id="myPlaylistsSelect">
         <option value="">-- Suas Playlists do Spotify --</option>
       </select>
-      <input type="text" id="playlistUrlInput" placeholder="Ou cole o link de uma playlist do Spotify..." />
+      <button type="button" id="btnOpenSpotifyModal" class="btn-spotify-switch" style="display:none;">Playlist do Spotify</button>
+      <input type="text" id="playlistUrlInput" placeholder="Cole o link da playlist do Spotify ou do YouTube..." />
       <button id="btnLoadPlaylist" class="btn-small primary">Carregar Playlist</button>
     </section>
 
@@ -1808,7 +1866,7 @@
         </div>
 
         <button type="button" id="btnPlaySet" class="btn-center-play" disabled>▶ INICIAR SET</button>
-        <button id="btnForceMix" class="btn-trigger" disabled>⚡ FORÇAR TRANSIÇÃO (30s)</button>
+        <button id="btnForceMix" class="btn-trigger" disabled>⚡ FORÇAR TRANSIÇÃO</button>
       </section>
 
       <!-- RIGHT DECK (NEXT TRACK - ACID GREEN) -->
@@ -1896,6 +1954,11 @@
 
     function openSetupModal(errorMsg = '') {
       modalClientIdInput.value = localStorage.getItem('xbeat_client_id') || '';
+      const ytModInput = document.getElementById('modalYoutubeUrlInput');
+      if (ytModInput && ytPlaylistId && !ytModInput.value) {
+        ytModInput.value = `https://www.youtube.com/playlist?list=${ytPlaylistId}`;
+      }
+      setModalChoice(sourceMode === 'spotify' ? 'spotify' : modalChoice);
       if (errorMsg) {
         modalError.textContent = errorMsg;
         modalError.style.display = 'block';
@@ -1940,8 +2003,32 @@
     let ytPlayerReady = false;
     let ytPendingPlay = null;
 
+    let modalChoice = 'youtube';
+
+    function setModalChoice(choice) {
+      modalChoice = choice === 'spotify' ? 'spotify' : 'youtube';
+      const tabYt = document.getElementById('tabChoiceYoutube');
+      const tabSp = document.getElementById('tabChoiceSpotify');
+      const paneYt = document.getElementById('paneChoiceYoutube');
+      const paneSp = document.getElementById('paneChoiceSpotify');
+      const startBtn = document.getElementById('btnStartSetup');
+
+      if (tabYt) tabYt.classList.toggle('active', modalChoice === 'youtube');
+      if (tabSp) tabSp.classList.toggle('active', modalChoice === 'spotify');
+      if (paneYt) paneYt.classList.toggle('hidden', modalChoice !== 'youtube');
+      if (paneSp) paneSp.classList.toggle('hidden', modalChoice !== 'spotify');
+      if (modalError) modalError.style.display = 'none';
+      if (startBtn) {
+        startBtn.textContent = modalChoice === 'youtube' ? 'Entrar com Playlist YouTube' : 'Ligar setup Spotify';
+      }
+    }
+
+    document.getElementById('tabChoiceYoutube')?.addEventListener('click', () => setModalChoice('youtube'));
+    document.getElementById('tabChoiceSpotify')?.addEventListener('click', () => setModalChoice('spotify'));
+
     function applySourceModeUI() {
       const select = document.getElementById('myPlaylistsSelect');
+      const spSwitchBtn = document.getElementById('btnOpenSpotifyModal');
       const urlInput = document.getElementById('playlistUrlInput');
       const authPillText = document.getElementById('authPillText');
       const authBtn = document.getElementById('btnAuth');
@@ -1949,10 +2036,8 @@
 
       if (sourceMode === 'youtube') {
         if (ytHost) ytHost.classList.remove('yt-hidden');
-        if (select) {
-          select.innerHTML = `<option value="">Entrar com Spotify</option>`;
-          select.value = '';
-        }
+        if (select) select.style.display = 'none';
+        if (spSwitchBtn) spSwitchBtn.style.display = 'inline-block';
         if (urlInput) {
           urlInput.placeholder = 'Cole o link da playlist do YouTube (ex: https://www.youtube.com/playlist?list=...)';
           if (ytPlaylistId && !urlInput.value) {
@@ -1963,12 +2048,19 @@
         if (authBtn) authBtn.className = 'pill active-cyan';
       } else {
         if (ytHost) ytHost.classList.add('yt-hidden');
+        if (select) select.style.display = '';
+        if (spSwitchBtn) spSwitchBtn.style.display = 'none';
         if (urlInput) {
-          urlInput.placeholder = 'Ou cole o link de uma playlist do Spotify...';
+          urlInput.placeholder = 'Cole o link da playlist do Spotify ou do YouTube...';
         }
         markSpotifyConnected();
       }
     }
+
+    document.getElementById('btnOpenSpotifyModal')?.addEventListener('click', () => {
+      setModalChoice('spotify');
+      openSetupModal('Insira seu Spotify Client ID para autenticar com o Spotify.');
+    });
 
     function extractYoutubePlaylistId(input) {
       const clean = (input || '').trim();
@@ -2110,11 +2202,14 @@
     }
 
     function handleModalStart() {
-      const ytInputVal = (document.getElementById('modalYoutubeUrlInput')?.value || '').trim();
-      const clientIdVal = (modalClientIdInput.value || '').trim();
-
-      const parsedListId = extractYoutubePlaylistId(ytInputVal);
-      if (parsedListId) {
+      if (modalChoice === 'youtube') {
+        const ytInputVal = (document.getElementById('modalYoutubeUrlInput')?.value || '').trim();
+        const parsedListId = extractYoutubePlaylistId(ytInputVal);
+        if (!parsedListId) {
+          modalError.textContent = 'Cole um link válido de playlist do YouTube (ex: https://www.youtube.com/playlist?list=...).';
+          modalError.style.display = 'block';
+          return;
+        }
         sourceMode = 'youtube';
         ytPlaylistId = parsedListId;
         localStorage.setItem('xbeat_source_mode', 'youtube');
@@ -2127,12 +2222,7 @@
         return;
       }
 
-      if (ytInputVal && !parsedListId) {
-        modalError.textContent = 'Cole um link válido de playlist do YouTube (com ?list=...) ou insira seu Spotify Client ID.';
-        modalError.style.display = 'block';
-        return;
-      }
-
+      const clientIdVal = (modalClientIdInput.value || '').trim();
       startSpotifyLogin(clientIdVal);
     }
 
@@ -2371,7 +2461,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.36 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.38 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -2787,21 +2877,23 @@
     // - 20s -> 30s:  Beats da Música B mais presentes e altos + fade-in da
     //                Música B concluindo até 100% sobre o fade-out final da A.
     // =========================================================================
-    function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = 30, reason = 'AUTO') {
+    function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = 20, reason = 'AUTO') {
       initAudioContext();
       if (activeFadeInterval) clearInterval(activeFadeInterval);
 
-      const totalSec = 30;
-      const act1EndSec = 10;
-      const act2EndSec = 20;
+      // Cronograma exato da transição:
+      // - t = 0s:  Início do fade-out da música anterior (duração de 15s: 0s -> 15s)
+      // - t = 5s:  Início do fade-in da próxima música (duração de 15s: 5s -> 20s)
+      // - t = 10s: Início do trecho de cross (duração de 10s: 10s -> 20s)
+      const fadeOutDurSec = 15;
+      const fadeInStartSec = 5;
+      const fadeInDurSec = 15;
+      const crossStartSec = 10;
+      const crossDurSec = 10;
+      const totalBridgeSec = Math.max(fadeOutDurSec, fadeInStartSec + fadeInDurSec, crossStartSec + crossDurSec); // 20s
 
       const now = audioCtx.currentTime;
-      const diff = bpmTo - bpmFrom;
-      const absDiff = Math.abs(diff);
-
-      const currTrackObj = playlist[currentIndex];
-      const nextTrackObj = playlist[nextIndex];
-      const plan = computeTransitionPlan(currTrackObj, nextTrackObj);
+      const midBpm = Math.round(((bpmFrom || 124) + (bpmTo || 124)) / 2);
 
       const dspPill = document.getElementById('dspPill');
       dspPill.className = 'pill active-amber';
@@ -2810,223 +2902,170 @@
       document.getElementById('vinylRight').classList.add('spinning');
       document.getElementById('tonearmRight').classList.add('engaged');
 
-      // Congela o ring buffer para manter a cauda/loop intercalado da Música A (10s -> 24s)
-      isRecordingRing = false;
-      const capturedTailSrc = createOutgoingTailSource(bpmFrom);
+      // Mantém o ring buffer gravando normalmente sem repetir trechos/loops da música anterior
+      isRecordingRing = true;
 
       let startedTrackB = false;
       let lastActLabel = '';
 
-      // -----------------------------------------------------------------------
-      // A) FAIXA A EM LOOP/CAUDA INTERCALADA (10s -> 24s em fade-out gradual)
-      //    Permite que Faixa A e Faixa B soem intercaladas durante o cross
-      // -----------------------------------------------------------------------
-      if (capturedTailSrc) {
-        const tailFilter = audioCtx.createBiquadFilter();
-        tailFilter.type = 'lowpass';
-        tailFilter.frequency.setValueAtTime(14000, now + act1EndSec);
-        tailFilter.frequency.exponentialRampToValueAtTime(280, now + 25.0);
-
-        const tailGain = audioCtx.createGain();
-        const peakTailA = Math.max(0.001, 0.58 * volDeckA);
-        const midTailA = Math.max(0.001, 0.24 * volDeckA);
-        tailGain.gain.setValueAtTime(0.0001, now);
-        tailGain.gain.setValueAtTime(0.0001, now + act1EndSec - 0.1);
-        tailGain.gain.linearRampToValueAtTime(peakTailA, now + act1EndSec + 0.5);
-        tailGain.gain.linearRampToValueAtTime(midTailA, now + 19.5);
-        tailGain.gain.exponentialRampToValueAtTime(0.0001, now + 25.0);
-
-        capturedTailSrc.connect(tailFilter);
-        tailFilter.connect(tailGain);
-        tailGain.connect(analyser);
-
-        capturedTailSrc.start(now + Math.max(0, act1EndSec - 0.1));
-        capturedTailSrc.stop(now + 25.1);
-      }
-
-      // -----------------------------------------------------------------------
-      // B) FADE-OUT INTERCALADO DA FAIXA A (10s -> 22s) + FADE-IN DA FAIXA B (14s -> 30s)
-      // -----------------------------------------------------------------------
       const startMs = performance.now();
-      const act1Ms = act1EndSec * 1000;     // 10000ms
-      const act2Ms = act2EndSec * 1000;     // 20000ms
-      const totalMs = totalSec * 1000;      // 30000ms
-      const fadeOutEndMs = 22000;           // Faixa A termina seu fade-out aos 22s
-      const trackBStartMs = 14000;          // Faixa B entra em fade-in aos 14s (intercalando com A!)
+      const fadeOutEndMs = fadeOutDurSec * 1000;      // 15000ms
+      const fadeInStartMs = fadeInStartSec * 1000;    // 5000ms
+      const crossStartMs = crossStartSec * 1000;      // 10000ms
+      const totalMs = totalBridgeSec * 1000;          // 20000ms
 
       activeFadeInterval = setInterval(() => {
         const elapsedMs = performance.now() - startMs;
-        const tCur = Math.min(totalSec, elapsedMs / 1000);
+        const tCur = Math.min(totalBridgeSec, elapsedMs / 1000);
 
-        let actName = '0-10s • BEAT MÚSICA A (FORTE)';
+        let actName = '0-5s • FADE-OUT A';
         let thumbPct = 14;
-        if (tCur >= act1EndSec && tCur < act2EndSec) {
-          actName = '10-20s • BEAT TRANSITÓRIO + CROSS';
-          const p2 = (tCur - act1EndSec) / 10;
-          thumbPct = 14 + p2 * 48;
-        } else if (tCur >= act2EndSec) {
-          actName = '20-30s • BEAT MÚSICA B (FORTE)';
-          const p3 = Math.min(1, (tCur - act2EndSec) / 10);
-          thumbPct = 62 + p3 * 24;
-        } else {
-          thumbPct = 14 + (tCur / 10) * 6;
+        if (tCur >= fadeInStartSec && tCur < crossStartSec) {
+          actName = '5-10s • FADE-OUT A + FADE-IN B';
+          thumbPct = 36;
+        } else if (tCur >= crossStartSec && tCur < fadeOutDurSec) {
+          actName = '10-15s • CROSS (10s) + FADE-OUT A + FADE-IN B';
+          thumbPct = 62;
+        } else if (tCur >= fadeOutDurSec) {
+          actName = '15-20s • CROSS FINAL + FADE-IN B';
+          thumbPct = 82;
         }
 
-        const cfEl = document.getElementById('crossfaderThumb'); if (cfEl) cfEl.style.left = `${thumbPct.toFixed(1)}%`;
+        const cfEl = document.getElementById('crossfaderThumb');
+        if (cfEl) cfEl.style.left = `${thumbPct.toFixed(1)}%`;
+
         if (actName !== lastActLabel) {
           lastActLabel = actName;
-          document.getElementById('dspState').textContent = `[${prefix}] ${actName} (${bpmFrom}→${bpmTo})`;
+          document.getElementById('dspState').textContent = `[${prefix}] ${actName} • MID ${midBpm} BPM`;
         }
 
-        if (elapsedMs < act1Ms) {
-          // 0s -> 10s: Vinil A (música saindo) em 100%
-          setSpotifySdkVolume(1.0 * volDeckA);
-          if (isSimulating || !webDeviceId) {
-            tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, 1.0 * volDeckA), audioCtx.currentTime, 0.05);
-          }
-        } else if (elapsedMs < trackBStartMs) {
-          // 10s -> 14s: Início do fade-out do Vinil A (100% -> 35%)
-          const pOut1 = (elapsedMs - act1Ms) / (trackBStartMs - act1Ms);
-          const volOutA = (1.0 - pOut1 * 0.65) * volDeckA;
-          setSpotifySdkVolume(volOutA);
-          if (isSimulating || !webDeviceId) {
-            tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, volOutA), audioCtx.currentTime, 0.06);
-          }
-        } else if (!startedTrackB) {
-          // 14s: Dispara a próxima faixa (Vinil B) em fade-in junto com o fade-out do Vinil A
+        // 1) Fade-out de 15s da música anterior (0s -> 15s)
+        let volA = 0;
+        if (elapsedMs < fadeOutEndMs) {
+          const pOut = Math.min(1, elapsedMs / fadeOutEndMs);
+          volA = (1.0 - Math.pow(pOut, 1.15)) * volDeckA;
+        }
+
+        // 2) Fade-in de 15s da próxima música a partir de 5s (5s -> 20s)
+        if (elapsedMs >= fadeInStartMs && !startedTrackB) {
           startedTrackB = true;
-          const volStartB = 0.14 * volDeckB;
-          setSpotifySdkVolume(volStartB);
-          if (isSimulating || !webDeviceId) {
-            tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, volStartB), audioCtx.currentTime, 0.06);
-          }
           advanceToNextTrack();
-        } else {
-          // 14s -> 30s: Fade-in simultâneo da próxima faixa (Vinil B) enquanto o cross/cauda do Vinil A faz fade-out até 0%
-          const pIn = Math.min(1, (elapsedMs - trackBStartMs) / (totalMs - trackBStartMs));
-          const volInB = (0.14 + Math.pow(pIn, 0.85) * 0.86) * volDeckB;
-          setSpotifySdkVolume(volInB);
-          if (isSimulating || !webDeviceId) {
-            tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, volInB), audioCtx.currentTime, 0.06);
-          }
+        }
+
+        let volB = 0;
+        if (elapsedMs >= fadeInStartMs) {
+          const pIn = Math.min(1, (elapsedMs - fadeInStartMs) / (fadeInDurSec * 1000));
+          volB = Math.pow(pIn, 0.9) * volDeckB;
+        }
+
+        const effectiveVol = Math.max(volA, volB);
+        setSpotifySdkVolume(effectiveVol);
+        if (isSimulating || !webDeviceId) {
+          tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, effectiveVol), audioCtx.currentTime, 0.06);
+        }
+
+        // Atenua o delay/filtro da música anterior conforme ela faz fade-out
+        if (tabDelayGain) {
+          const dly = elapsedMs >= crossStartMs && elapsedMs < totalMs ? 0.14 : 0.0;
+          tabDelayGain.gain.setTargetAtTime(dly, audioCtx.currentTime, 0.08);
         }
       }, 80);
 
       // -----------------------------------------------------------------------
-      // C) SEQUENCIADOR DE BEATS (3 ATOS DE 10s):
-      //    - 0s -> 10s:   Beats da 1ª música MAIS FORTES E MAIS ALTOS (BPM 1 + grave 1)
-      //    - 10s -> 20s:  Beat TRANSITÓRIO (pulso neutro + rampa de BPM)
-      //    - 20s -> 30s:  Beats da próxima música MAIS PRESENTES E ALTOS (BPM 2 + grave 2)
+      // BEAT, GROOVE E LOOP BASEADOS NO BPM INTERMEDIÁRIO (10s DE CROSS: 10s -> 20s)
       // -----------------------------------------------------------------------
-      const outgoingKickHz = extractedBeatProfile.kickFreqHz || 58;
-      const incomingKickHz = 48 + ((nextIndex * 13 + bpmTo) % 24);
-      const neutralKickHz = 54;
+      const midKickHz = 46 + ((midBpm * 7 + currentIndex * 5) % 18);
+      const stepSec = 60 / Math.max(60, midBpm);
+      const sixteenthSec = stepSec / 4;
 
-      const bufferSize = audioCtx.sampleRate * totalSec;
-      const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 1, audioCtx.sampleRate);
       const outNoise = noiseBuffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) outNoise[i] = Math.random() * 2 - 1;
+      for (let i = 0; i < outNoise.length; i++) outNoise[i] = Math.random() * 2 - 1;
 
-      let t = now;
-      const endTime = now + totalSec;
-      let beatIdx = 0;
+      // Padrão rítmico de 1 compasso (4 tempos / 16 semicolcheias) em loop durante os 10s de cross (10s -> 20s)
+      const crossStartCtx = now + crossStartSec;
+      const crossEndCtx = now + crossStartSec + crossDurSec;
+      const barDurSec = stepSec * 4;
+      const numBars = Math.ceil(crossDurSec / barDurSec);
+      const grooveSemitones = [0, 0, 7, 3, 5, 7, 10, 7];
 
-      while (t < endTime) {
-        const relSec = t - now;
-        let currentBpm;
-        let activeHz;
-        let beatLoudness;
-        let includeBassGroove = true;
+      for (let bar = 0; bar < numBars; bar++) {
+        const barBase = crossStartCtx + bar * barDurSec;
 
-        if (relSec < act1EndSec) {
-          // ATO 1 (0s - 10s): Beats da 1ª música presentes sem estourar
-          const p1 = relSec / 10;
-          currentBpm = bpmFrom;
-          activeHz = outgoingKickHz;
-          beatLoudness = 0.65 + 0.20 * Math.sin(p1 * Math.PI * 0.5);
-          includeBassGroove = true;
-        } else if (relSec < act2EndSec) {
-          // ATO 2 (10s - 20s): Beat transitório no meio
-          const p2 = (relSec - act1EndSec) / 10;
-          currentBpm = bpmFrom + (bpmTo - bpmFrom) * p2;
-          const neutralMix = 0.65 + 0.35 * Math.sin(p2 * Math.PI);
-          const baseBlend = outgoingKickHz * (1 - p2) + incomingKickHz * p2;
-          activeHz = baseBlend * (1 - neutralMix) + neutralKickHz * neutralMix;
-          beatLoudness = 0.62;
-          includeBassGroove = absDiff <= 18;
-        } else {
-          // ATO 3 (20s - 30s): Beats da próxima música presentes no início e saindo suavemente até 0%
-          // enquanto a Música B assume 100% da pista (evita som estourado no final!)
-          const p3 = (relSec - act2EndSec) / 10;
-          currentBpm = bpmTo;
-          activeHz = incomingKickHz;
-          beatLoudness = Math.max(0.02, 0.78 * Math.pow(1 - p3, 1.35));
-          includeBassGroove = p3 < 0.75;
-        }
+        for (let beat = 0; beat < 4; beat++) {
+          const beatTime = barBase + beat * stepSec;
+          if (beatTime >= crossEndCtx) break;
 
-        const stepSec = 60 / Math.max(60, currentBpm);
+          const relCross = (beatTime - crossStartCtx) / crossDurSec;
+          const crossEnv = Math.sin(Math.min(1, Math.max(0, relCross)) * Math.PI);
+          const envGain = Math.max(0.15, crossEnv);
 
-        // Kick principal (ganho calibrado para somar limpo com a faixa do Spotify)
-        const kickOsc = audioCtx.createOscillator();
-        const kickGain = audioCtx.createGain();
-        kickOsc.type = 'sine';
-        kickOsc.frequency.setValueAtTime(Math.min(148, activeHz * 2.1), t);
-        kickOsc.frequency.exponentialRampToValueAtTime(Math.max(36, activeHz), t + 0.13);
+          // Kick no BPM intermediário
+          const kickOsc = audioCtx.createOscillator();
+          const kickGain = audioCtx.createGain();
+          kickOsc.type = 'sine';
+          kickOsc.frequency.setValueAtTime(Math.min(145, midKickHz * 2.1), beatTime);
+          kickOsc.frequency.exponentialRampToValueAtTime(Math.max(36, midKickHz), beatTime + 0.12);
 
-        kickGain.gain.setValueAtTime(Math.min(0.46, 0.44 * beatLoudness), t);
-        kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.23);
+          kickGain.gain.setValueAtTime(0.42 * envGain * volDeckB, beatTime);
+          kickGain.gain.exponentialRampToValueAtTime(0.001, beatTime + 0.22);
 
-        kickOsc.connect(kickGain);
-        kickGain.connect(analyser);
-        kickOsc.start(t);
-        kickOsc.stop(t + 0.24);
+          kickOsc.connect(kickGain);
+          kickGain.connect(analyser);
+          kickOsc.start(beatTime);
+          kickOsc.stop(beatTime + 0.23);
 
-        // Groove de grave no contra-tempo (suave para não clipar com o grave da Música B)
-        if (includeBassGroove) {
-          const bassTime = t + stepSec * 0.5;
-          if (bassTime < endTime) {
+          // Groove de baixo em loop no BPM intermediário (2 notas por tempo)
+          for (let half = 0; half < 2; half++) {
+            const noteTime = beatTime + half * (stepSec * 0.5);
+            if (noteTime >= crossEndCtx) break;
+
+            const semi = grooveSemitones[(beat * 2 + half) % grooveSemitones.length];
+            const freq = midKickHz * Math.pow(2, semi / 12);
+
             const bassOsc = audioCtx.createOscillator();
             const bassFilter = audioCtx.createBiquadFilter();
             const bassGain = audioCtx.createGain();
 
-            const isAccent = beatIdx % 2 === 1;
-            bassOsc.type = 'sawtooth';
-            bassOsc.frequency.setValueAtTime(isAccent ? activeHz * 1.5 : activeHz, bassTime);
+            bassOsc.type = half === 1 ? 'sawtooth' : 'triangle';
+            bassOsc.frequency.setValueAtTime(freq, noteTime);
 
             bassFilter.type = 'lowpass';
-            bassFilter.frequency.setValueAtTime(isAccent ? 420 : 280, bassTime);
+            bassFilter.frequency.setValueAtTime(half === 1 ? 540 : 340, noteTime);
 
-            bassGain.gain.setValueAtTime(Math.min(0.20, 0.16 * beatLoudness), bassTime);
-            bassGain.gain.exponentialRampToValueAtTime(0.001, bassTime + stepSec * 0.40);
+            bassGain.gain.setValueAtTime((half === 1 ? 0.18 : 0.14) * envGain * volDeckB, noteTime);
+            bassGain.gain.exponentialRampToValueAtTime(0.001, noteTime + stepSec * 0.42);
 
             bassOsc.connect(bassFilter);
             bassFilter.connect(bassGain);
             bassGain.connect(analyser);
-            bassOsc.start(bassTime);
-            bassOsc.stop(bassTime + stepSec * 0.45);
+            bassOsc.start(noteTime);
+            bassOsc.stop(noteTime + stepSec * 0.44);
+          }
+
+          // Hi-hat de loop (16 avos) no BPM intermediário
+          for (let s = 0; s < 4; s++) {
+            const hatTime = beatTime + s * sixteenthSec;
+            if (hatTime >= crossEndCtx) break;
+            const isOpenHat = s === 2;
+
+            const hatSrc = audioCtx.createBufferSource();
+            hatSrc.buffer = noiseBuffer;
+            const hatFilter = audioCtx.createBiquadFilter();
+            hatFilter.type = 'highpass';
+            hatFilter.frequency.value = isOpenHat ? 6800 : 8600;
+
+            const hatGain = audioCtx.createGain();
+            const hatAmp = (isOpenHat ? 0.08 : 0.04) * envGain * volDeckB;
+            hatGain.gain.setValueAtTime(Math.max(0.004, hatAmp), hatTime);
+            hatGain.gain.exponentialRampToValueAtTime(0.0001, hatTime + (isOpenHat ? 0.09 : 0.04));
+
+            hatSrc.connect(hatFilter);
+            hatFilter.connect(hatGain);
+            hatGain.connect(analyser);
+            hatSrc.start(hatTime, 0, isOpenHat ? 0.095 : 0.045);
           }
         }
-
-        // Hi-hat de pulso
-        const hatTime = t + stepSec * 0.5;
-        if (hatTime < endTime) {
-          const hatSrc = audioCtx.createBufferSource();
-          hatSrc.buffer = noiseBuffer;
-          const hatFilter = audioCtx.createBiquadFilter();
-          hatFilter.type = 'highpass';
-          hatFilter.frequency.value = 8400;
-          const hatGain = audioCtx.createGain();
-          const hatVol = (0.06 + extractedBeatProfile.brightness * 0.06) * beatLoudness;
-          hatGain.gain.setValueAtTime(Math.max(0.005, hatVol), hatTime);
-          hatGain.gain.exponentialRampToValueAtTime(0.0001, hatTime + 0.05);
-          hatSrc.connect(hatFilter);
-          hatFilter.connect(hatGain);
-          hatGain.connect(analyser);
-          hatSrc.start(hatTime, 0, 0.055);
-        }
-
-        t += stepSec;
-        beatIdx++;
       }
 
       setTimeout(() => {
@@ -3034,13 +3073,13 @@
           clearInterval(activeFadeInterval);
           activeFadeInterval = null;
         }
-        setSpotifySdkVolume(1.0);
+        setSpotifySdkVolume(1.0 * volDeckB);
         const dropTime = audioCtx.currentTime;
         tabFilter.frequency.cancelScheduledValues(dropTime);
         tabFilter.frequency.setValueAtTime(20000, dropTime);
-        tabDelayGain.gain.setValueAtTime(0.0, dropTime);
+        if (tabDelayGain) tabDelayGain.gain.setValueAtTime(0.0, dropTime);
         if (isSimulating || !webDeviceId) {
-          tabMasterGain.gain.setValueAtTime(1.0, dropTime);
+          tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, 1.0 * volDeckB), dropTime, 0.05);
         }
 
         isRecordingRing = true;
@@ -3048,11 +3087,11 @@
 
         document.getElementById('vinylRight').classList.remove('spinning');
         document.getElementById('tonearmRight').classList.remove('engaged');
-        const cfEl2 = document.getElementById('crossfaderThumb'); if (cfEl2) cfEl2.style.left = '14%';
+        if (cfEl) cfEl.style.left = '14%';
 
         dspPill.className = 'pill active-cyan';
         document.getElementById('dspState').textContent = 'DSP: TRUE CROSSFADE LIVE';
-      }, totalSec * 1000 + 200);
+      }, totalMs + 200);
     }
 
     // =========================================================================
@@ -3163,13 +3202,14 @@
       const rawUrl = document.getElementById('playlistUrlInput').value || '';
       const ytId = extractYoutubePlaylistId(rawUrl);
 
-      if (sourceMode === 'youtube' || ytId) {
-        if (!ytId) return alert('Cole um link válido de playlist do YouTube (ex: https://www.youtube.com/playlist?list=...).');
-        sourceMode = 'youtube';
-        localStorage.setItem('xbeat_source_mode', 'youtube');
-        applySourceModeUI();
+      // Se colou um link do YouTube (seja no modo YouTube ou logado no Spotify), carrega via YouTube player
+      if (ytId) {
         await loadYoutubePlaylistIntoQueue(ytId);
         return;
+      }
+
+      if (sourceMode === 'youtube') {
+        return alert('Cole um link válido de playlist do YouTube (ex: https://www.youtube.com/playlist?list=...).');
       }
 
       const token = localStorage.getItem('xbeat_token');
@@ -3297,7 +3337,12 @@
     async function playCurrentTrackOnSpotify() {
       const curr = playlist[currentIndex];
       if (!curr) return;
-      if (curr.provider === 'youtube' || sourceMode === 'youtube') {
+      if (curr.provider === 'youtube') {
+        document.getElementById('ytPlayerHost')?.classList.remove('yt-hidden');
+        playYoutubeTrack(curr, currentIndex);
+        return;
+      }
+      if (sourceMode === 'youtube') {
         playYoutubeTrack(curr, currentIndex);
         return;
       }
@@ -3432,7 +3477,7 @@
                   fadeOutHoldTicks++;
                   if (fadeOutHoldTicks >= 6) {
                     isTransitioning = true;
-                    triggerTransitionBridge(curr.bpm, next.bpm, 30, 'FADE-OUT');
+                    triggerTransitionBridge(curr.bpm, next.bpm, 20, 'FADE-OUT');
                     return;
                   }
                 } else {
@@ -3442,9 +3487,9 @@
             }
 
             // Gatilho automático 30s antes do fim
-            if (!isTransitioning && remaining <= 30) {
+            if (!isTransitioning && remaining <= 20) {
               isTransitioning = true;
-              triggerTransitionBridge(curr.bpm, next.bpm, 30, 'AUTO');
+              triggerTransitionBridge(curr.bpm, next.bpm, 20, 'AUTO');
             }
           }, 250);
         }
@@ -3466,7 +3511,7 @@
       isTransitioning = true;
       const curr = playlist[currentIndex];
       const next = playlist[nextIndex];
-      triggerTransitionBridge(curr.bpm, next.bpm, 30, 'MANUAL');
+      triggerTransitionBridge(curr.bpm, next.bpm, 20, 'MANUAL');
     };
 
     function formatTime(sec) {
