@@ -60,17 +60,19 @@
     }
     .card-title { font-size: 0.82rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.5px; margin-bottom: 12px; }
     .input-row { display: flex; gap: 10px; flex-wrap: wrap; }
-    input[type="text"] {
+    input[type="text"], select {
       flex: 1;
       min-width: 220px;
       padding: 10px 14px;
       border: 1px solid var(--border);
       border-radius: 8px;
       font-size: 0.9rem;
+      background: #fff;
+      color: var(--text);
       outline: none;
       transition: border-color 0.2s;
     }
-    input[type="text"]:focus { border-color: var(--primary); }
+    input[type="text"]:focus, select:focus { border-color: var(--primary); }
     button {
       background: var(--primary);
       color: #fff;
@@ -174,8 +176,16 @@
         <input type="text" id="getSongBpmKeyInput" placeholder="GetSongBPM API Key (opcional)" />
         <button id="btnSaveClient" class="secondary">Salvar Chaves</button>
       </div>
+
+      <div class="input-row" style="margin-bottom: 10px;">
+        <select id="myPlaylistsSelect">
+          <option value="">-- Selecione uma das suas playlists (conecte o Spotify) --</option>
+        </select>
+        <button id="btnRefreshMyPlaylists" class="secondary">Atualizar Lista</button>
+      </div>
+
       <div class="input-row">
-        <input type="text" id="playlistUrlInput" placeholder="Cole o link da playlist (ex: https://open.spotify.com/playlist/...)" />
+        <input type="text" id="playlistUrlInput" placeholder="Ou cole o link da playlist (ex: https://open.spotify.com/playlist/...)" />
         <button id="btnLoadPlaylist">Carregar Playlist</button>
         <button id="btnDemoPlaylist" class="secondary">Playlist Demo (Sem Login)</button>
       </div>
@@ -221,7 +231,7 @@
     <div class="card">
       <div class="card-title">Fila da Playlist (<span id="trackCount">0</span> faixas)</div>
       <div class="playlist-list" id="playlistContainer">
-        <div class="track-item" style="color: var(--text-muted);">Cole o link de uma playlist acima ou carregue a Playlist Demo.</div>
+        <div class="track-item" style="color: var(--text-muted);">Selecione ou cole o link de uma playlist acima, ou carregue a Playlist Demo.</div>
       </div>
     </div>
 
@@ -280,7 +290,7 @@
       const codeChallenge = base64encode(hashed);
       localStorage.setItem('xbeat_code_verifier', codeVerifier);
 
-      const scope = 'playlist-read-private playlist-read-collaborative user-read-playback-state user-modify-playback-state';
+      const scope = 'playlist-read-private playlist-read-collaborative user-library-read user-read-playback-state user-modify-playback-state';
       const authUrl = new URL('https://accounts.spotify.com/authorize');
       authUrl.search = new URLSearchParams({
         response_type: 'code',
@@ -315,18 +325,44 @@
       if (data.access_token) {
         localStorage.setItem('xbeat_token', data.access_token);
         window.history.replaceState({}, document.title, REDIRECT_URI);
-        document.getElementById('authStatus').innerHTML = '<strong style="color:var(--success)">✓ Conectado ao Spotify!</strong> Cole o link da playlist.';
+        document.getElementById('authStatus').innerHTML = '<strong style="color:var(--success)">✓ Conectado ao Spotify!</strong> Selecione ou cole o link da playlist.';
+        loadUserPlaylistsDropdown();
       }
     }
     handleAuthCallback();
     if (localStorage.getItem('xbeat_token')) {
       document.getElementById('authStatus').innerHTML = '<strong style="color:var(--success)">✓ Token Spotify ativo no navegador.</strong>';
+      loadUserPlaylistsDropdown();
     }
 
     function extractPlaylistId(url) {
       const match = url.match(/playlist\/([a-zA-Z0-9]+)/);
       return match ? match[1] : url.trim();
     }
+
+    // Carrega playlists próprias do usuário no dropdown (funciona mesmo em Dev Mode)
+    async function loadUserPlaylistsDropdown() {
+      const token = localStorage.getItem('xbeat_token');
+      if (!token) return;
+      const select = document.getElementById('myPlaylistsSelect');
+      try {
+        const res = await fetch('https://api.spotify.com/v1/me/playlists?limit=50', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = data.items || [];
+        select.innerHTML = '<option value="">-- Selecione uma das suas playlists (' + items.length + ' encontradas) --</option>' +
+          items.map(pl => `<option value="${pl.id}">${pl.name} (${pl.tracks?.total ?? pl.items?.total ?? '?'} faixas)</option>`).join('');
+      } catch (e) {}
+    }
+
+    document.getElementById('btnRefreshMyPlaylists').onclick = loadUserPlaylistsDropdown;
+    document.getElementById('myPlaylistsSelect').onchange = (e) => {
+      if (e.target.value) {
+        document.getElementById('playlistUrlInput').value = `https://open.spotify.com/playlist/${e.target.value}`;
+      }
+    };
 
     // =========================================================================
     // 2. RESOLUÇÃO DE BPM EM CASCATA (CORS-SAFE PARA GITHUB PAGES)
@@ -594,46 +630,60 @@
     }
 
     // =========================================================================
-    // 4. CARREGAMENTO E CONTROLE DA PLAYLIST
+    // 4. CARREGAMENTO E CONTROLE DA PLAYLIST (FALLBACK /items + /tracks)
     // =========================================================================
+    async function fetchPlaylistTracks(playlistId, token) {
+      const endpoints = [
+        `https://api.spotify.com/v1/playlists/${playlistId}/items?limit=30`,
+        `https://api.spotify.com/v1/playlists/${playlistId}/tracks?limit=30`,
+        `https://api.spotify.com/v1/playlists/${playlistId}`
+      ];
+
+      let lastError = '';
+      for (const url of endpoints) {
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.items)) return data.items;
+          if (data.tracks && Array.isArray(data.tracks.items)) return data.tracks.items;
+          if (data.items && Array.isArray(data.items.items)) return data.items.items;
+        } else {
+          lastError = `HTTP ${res.status}: ${await res.text()}`;
+        }
+      }
+      throw new Error(lastError || 'Não foi possível ler as faixas desta playlist.');
+    }
+
     document.getElementById('btnLoadPlaylist').onclick = async () => {
       const token = localStorage.getItem('xbeat_token');
       if (!token) return alert('Conecte sua conta Spotify primeiro ou use a Playlist Demo.');
       const playlistId = extractPlaylistId(document.getElementById('playlistUrlInput').value);
-      if (!playlistId) return alert('Cole um link válido de playlist.');
+      if (!playlistId) return alert('Cole um link válido de playlist ou selecione uma na lista.');
 
       const btn = document.getElementById('btnLoadPlaylist');
       btn.disabled = true;
       try {
-        const res = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/tracks?limit=30`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-
-        if (!res.ok) {
-          const errText = await res.text();
-          throw new Error(`HTTP ${res.status}: ${errText}`);
-        }
-
-        const data = await res.json();
-        if (!data.items) throw new Error(data.error?.message || 'Erro ao ler playlist');
+        const items = await fetchPlaylistTracks(playlistId, token);
 
         const loaded = [];
-        for (let i = 0; i < data.items.length; i++) {
-          const item = data.items[i];
-          if (!item.track) continue;
+        for (let i = 0; i < items.length; i++) {
+          const entry = items[i];
+          const t = entry.track || entry.item;
+          if (!t || !t.name) continue;
 
-          const t = item.track;
-          const artist = t.artists.map(a => a.name).join(', ');
-          const primaryArtist = t.artists[0]?.name || '';
+          const artist = (t.artists || []).map(a => a.name).join(', ');
+          const primaryArtist = t.artists?.[0]?.name || '';
 
-          btn.textContent = `Analisando (${i + 1}/${data.items.length})...`;
+          btn.textContent = `Analisando (${i + 1}/${items.length})...`;
           const result = await resolveTrackBpm(t.name, primaryArtist);
 
           loaded.push({
             uri: t.uri,
             name: t.name,
             artist,
-            durationSec: Math.round(t.duration_ms / 1000),
+            durationSec: Math.round((t.duration_ms || 180000) / 1000),
             bpm: result.bpm,
             source: result.source
           });
@@ -642,9 +692,10 @@
             await new Promise(r => setTimeout(r, 350));
           }
         }
+        if (loaded.length === 0) throw new Error('Nenhuma faixa válida encontrada nesta playlist.');
         setPlaylist(loaded, false);
       } catch (e) {
-        alert('Erro: ' + e.message);
+        alert('Erro ao carregar playlist: ' + e.message);
       } finally {
         btn.disabled = false;
         btn.textContent = 'Carregar Playlist';
