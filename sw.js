@@ -1,4 +1,4 @@
-const CACHE_NAME = 'xbeat-v1.18';
+const CACHE_NAME = 'xbeat-v1.20';
 const ASSETS = [
   './',
   './index.html',
@@ -6,7 +6,8 @@ const ASSETS = [
   './logo.svg',
   './icon-192.png',
   './icon-512.png',
-  './og-image.png'
+  './og-image.png',
+  './scratch.mp3'
 ];
 
 self.addEventListener('install', (e) => {
