@@ -1097,7 +1097,7 @@
       flex-wrap: wrap;
     }
     .queue-list {
-      max-height: 220px;
+      max-height: 260px;
       overflow-y: auto;
     }
     .queue-item {
@@ -1239,6 +1239,91 @@
       box-shadow: 0 0 14px var(--amber-glow);
     }
 
+
+    .rotary-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 0;
+    }
+    .rotary-knob-housing {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .rotary-arc-svg {
+      position: absolute;
+      inset: 0;
+      width: 54px;
+      height: 54px;
+      pointer-events: none;
+    }
+    .rotary-knob {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 32% 28%, #475569 0%, #1E2530 48%, #0C1015 100%);
+      border: 2px solid #2D3748;
+      box-shadow:
+        0 5px 10px rgba(0, 0, 0, 0.85),
+        inset 0 1px 2px rgba(255, 255, 255, 0.22),
+        inset 0 -2px 4px rgba(0, 0, 0, 0.8);
+      position: relative;
+      cursor: ns-resize;
+      touch-action: none;
+      transform: rotate(135deg);
+      transition: box-shadow 0.15s;
+    }
+    .rotary-knob::before {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border-radius: 50%;
+      border: 1px dashed rgba(255, 255, 255, 0.14);
+      pointer-events: none;
+    }
+    .rotary-knob::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 3px;
+      height: 11px;
+      border-radius: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 7px var(--cyan);
+    }
+    .rotary-knob.cyan-knob {
+      border-color: rgba(0, 229, 255, 0.55);
+    }
+    .rotary-knob.cyan-knob:hover,
+    .rotary-knob.cyan-knob.dragging {
+      box-shadow:
+        0 5px 12px rgba(0, 0, 0, 0.9),
+        0 0 14px rgba(0, 229, 255, 0.42),
+        inset 0 1px 2px rgba(255, 255, 255, 0.28);
+    }
+    .rotary-knob.acid-knob {
+      border-color: rgba(57, 255, 20, 0.55);
+    }
+    .rotary-knob.acid-knob::after {
+      background: var(--acid);
+      box-shadow: 0 0 7px var(--acid);
+    }
+    .rotary-knob.acid-knob:hover,
+    .rotary-knob.acid-knob.dragging {
+      box-shadow:
+        0 5px 12px rgba(0, 0, 0, 0.9),
+        0 0 14px rgba(57, 255, 20, 0.42),
+        inset 0 1px 2px rgba(255, 255, 255, 0.28);
+    }
+
   </style>
 </head>
 <body>
@@ -1247,7 +1332,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.20</span>
+        <span class="version-tag mono">v1.24</span>
       </div>
       <p class="modal-subtitle">
         Conecte sua chave de desenvolvedor do Spotify para ligar a cabine Auto-DJ neste navegador.
@@ -1298,7 +1383,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.20</span>
+        <span class="version-tag mono">v1.24</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1315,7 +1400,6 @@
       </select>
       <input type="text" id="playlistUrlInput" placeholder="Ou cole o link de uma playlist do Spotify..." />
       <button id="btnLoadPlaylist" class="btn-small primary">Carregar Playlist</button>
-      <button id="btnDemoPlaylist" class="btn-small">Set Demo</button>
     </section>
 
     <!-- MAIN 3-COLUMN UNDERGROUND DJ CONSOLE -->
@@ -1365,9 +1449,15 @@
           <div class="vu-meter" id="vuLeft"></div>
 
           <div class="controls-col">
-            <div class="control-group">
-              <div class="control-top mono"><span>VOL A</span><span class="control-val" id="volAVal">100%</span></div>
-              <input type="range" id="volASlider" class="dj-slider cyan" min="0" max="100" value="100" />
+            <div class="rotary-group">
+              <div class="control-top mono" style="width:100%;"><span>VOL A</span><span class="control-val" id="volAVal">100%</span></div>
+              <div class="rotary-knob-housing" title="Arraste para cima/baixo ou gire para ajustar o Volume A">
+                <svg class="rotary-arc-svg" viewBox="0 0 54 54">
+                  <path d="M 11.4 42.6 A 22 22 0 1 1 42.6 42.6" fill="none" stroke="#1F2731" stroke-width="3" stroke-linecap="round"/>
+                  <path id="volAArc" d="M 11.4 42.6 A 22 22 0 1 1 42.6 42.6" fill="none" stroke="#00E5FF" stroke-width="3" stroke-linecap="round" stroke-dasharray="103.7" stroke-dashoffset="0"/>
+                </svg>
+                <div id="volAKnob" class="rotary-knob cyan-knob" role="slider" aria-label="Volume Deck A" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" tabindex="0"></div>
+              </div>
             </div>
             <div class="control-group">
               <div class="control-top mono"><span>DIST A</span><span class="control-val" id="distAVal">0%</span></div>
@@ -1377,9 +1467,15 @@
           </div>
 
           <div class="controls-col">
-            <div class="control-group">
-              <div class="control-top mono"><span>VOL B</span><span class="control-val" id="volBVal">100%</span></div>
-              <input type="range" id="volBSlider" class="dj-slider acid" min="0" max="100" value="100" />
+            <div class="rotary-group">
+              <div class="control-top mono" style="width:100%;"><span>VOL B</span><span class="control-val" id="volBVal">100%</span></div>
+              <div class="rotary-knob-housing" title="Arraste para cima/baixo ou gire para ajustar o Volume B">
+                <svg class="rotary-arc-svg" viewBox="0 0 54 54">
+                  <path d="M 11.4 42.6 A 22 22 0 1 1 42.6 42.6" fill="none" stroke="#1F2731" stroke-width="3" stroke-linecap="round"/>
+                  <path id="volBArc" d="M 11.4 42.6 A 22 22 0 1 1 42.6 42.6" fill="none" stroke="#39FF14" stroke-width="3" stroke-linecap="round" stroke-dasharray="103.7" stroke-dashoffset="0"/>
+                </svg>
+                <div id="volBKnob" class="rotary-knob acid-knob" role="slider" aria-label="Volume Deck B" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" tabindex="0"></div>
+              </div>
             </div>
             <div class="control-group">
               <div class="control-top mono"><span>DIST B</span><span class="control-val" id="distBVal">0%</span></div>
@@ -1443,12 +1539,9 @@
 
     <!-- PLAYLIST ÚNICA ABAIXO DA CABINE -->
     <section class="queue-card">
-      <div class="queue-header">
-        <span>FILA DA PLAYLIST (<span id="trackCount">0</span> FAIXAS)</span>
-        <span class="mono" id="nextDeltaLabel" style="color:var(--muted); font-size:0.72rem;">--</span>
-      </div>
+
       <div class="queue-list" id="playlistContainer">
-        <div class="queue-item" style="color: var(--muted); cursor: default;">Selecione uma playlist acima ou clique em "Set Demo".</div>
+        <div class="queue-item" style="color: var(--muted); cursor: default;">Selecione uma playlist acima e clique em "Carregar Playlist".</div>
       </div>
     </section>
 
@@ -1787,7 +1880,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.20 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.24 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -2498,15 +2591,7 @@
       }
     };
 
-    document.getElementById('btnDemoPlaylist').onclick = () => {
-      const demo = [
-        { uri: 'demo:1', name: 'Funk You Up', artist: 'Look Twice', durationSec: 45, bpm: 122, source: 'demo' },
-        { uri: 'demo:2', name: 'Open Your Eyes', artist: 'Samuel', durationSec: 45, bpm: 129, source: 'demo' },
-        { uri: 'demo:3', name: 'Copacabana Sunset', artist: 'Bairro Peixoto', durationSec: 45, bpm: 124, source: 'demo' },
-        { uri: 'demo:4', name: 'Nardò Midnight Run', artist: 'Analog 97', durationSec: 45, bpm: 142, source: 'demo' }
-      ];
-      setPlaylist(demo, true);
-    };
+
 
     function setPlaylist(tracks, demoMode) {
       playlist = tracks;
@@ -2516,7 +2601,7 @@
       isSimulating = demoMode;
       resetFadeOutDetector();
       resetBeatProfile();
-      document.getElementById('trackCount').textContent = playlist.length;
+      const tcEl = document.getElementById('trackCount'); if (tcEl) tcEl.textContent = playlist.length;
       document.getElementById('btnPlaySet').disabled = false;
       document.getElementById('btnForceMix').disabled = playlist.length < 2;
       document.getElementById('btnSwapNext').disabled = playlist.length < 3;
@@ -2581,7 +2666,7 @@
         const plan = computeTransitionPlan(curr, next);
         const diff = next.bpm - curr.bpm;
         const sign = diff >= 0 ? '+' : '';
-        document.getElementById('nextDeltaLabel').textContent = `DELTA: ${sign}${diff} BPM`;
+        const ndEl = document.getElementById('nextDeltaLabel'); if (ndEl) ndEl.textContent = `DELTA: ${sign}${diff} BPM`;
         document.getElementById('transitionPlan').textContent = plan.shortLabel;
       }
     }
@@ -3043,23 +3128,23 @@
 
     function startDeckScratchSession(deckId) {
       ensureScratchEngine();
-      isScratching = true;
       scratchDeck = deckId;
       scratchRate = 0;
       scratchTargetRate = 0;
 
       if (deckId === 'A') {
-        // Tenta usar o trecho REAL da música atual duplicado por cima!
+        // Deck A: usa EXCLUSIVAMENTE o trecho real da música que está tocando nele, com pitch alterado
         const hasReal = captureRealSongScratchBuffer();
-        scratchUsingRealSong = hasReal;
         if (!hasReal) {
-          scratchBufL = defaultScratchSampleL;
-          scratchBufR = defaultScratchSampleR;
-          scratchBufLen = defaultScratchSampleL.length;
-          scratchPlayhead = 0;
+          isScratching = false;
+          scratchUsingRealSong = false;
+          return;
         }
+        isScratching = true;
+        scratchUsingRealSong = true;
       } else {
-        // Vinil 2 (Deck B): usa o sample DJ Battle Record ("Ahh / Fresh") com pitch real
+        // Deck B: usa EXCLUSIVAMENTE o ./scratch.mp3 (ou seu buffer decodificado) com pitch alterado
+        isScratching = true;
         scratchUsingRealSong = false;
         scratchBufL = defaultScratchSampleL;
         scratchBufR = defaultScratchSampleR;
@@ -3069,7 +3154,7 @@
 
       const volScale = deckId === 'A' ? volDeckA : volDeckB;
       const distBoost = 1 + (deckId === 'A' ? distDeckA : distDeckB) * 0.45;
-      const targetVol = Math.min(1.15, (scratchUsingRealSong ? 0.95 : 0.72) * volScale * distBoost);
+      const targetVol = Math.min(1.15, (deckId === 'A' ? 0.98 : 0.78) * volScale * distBoost);
       scratchGainNode.gain.cancelScheduledValues(audioCtx.currentTime);
       scratchGainNode.gain.setTargetAtTime(targetVol, audioCtx.currentTime, 0.015);
     }
@@ -3199,16 +3284,95 @@
     bindScratchPad(document.getElementById('scratchPadA'), 'A');
     bindScratchPad(document.getElementById('scratchPadB'), 'B');
 
-    document.getElementById('volASlider').oninput = (e) => {
-      volDeckA = Number(e.target.value) / 100;
-      document.getElementById('volAVal').textContent = `${e.target.value}%`;
-      applyDeckFxState();
-    };
-    document.getElementById('volBSlider').oninput = (e) => {
-      volDeckB = Number(e.target.value) / 100;
-      document.getElementById('volBVal').textContent = `${e.target.value}%`;
-      applyDeckFxState();
-    };
+    function bindRotaryVolumeKnob(knobEl, arcEl, valEl, onChangeNorm) {
+      if (!knobEl) return;
+      const ARC_LEN = 103.7;
+      let currentPct = 100;
+      let dragging = false;
+      let startY = 0;
+      let startPct = 100;
+
+      function setPct(pct) {
+        currentPct = Math.max(0, Math.min(100, Math.round(pct)));
+        // Ângulo de -135deg (0%) até +135deg (100%)
+        const deg = -135 + (currentPct / 100) * 270;
+        knobEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+        knobEl.setAttribute('aria-valuenow', String(currentPct));
+        if (arcEl) {
+          const offset = ARC_LEN * (1 - currentPct / 100);
+          arcEl.style.strokeDashoffset = offset.toFixed(1);
+        }
+        if (valEl) {
+          valEl.textContent = `${currentPct}%`;
+        }
+        onChangeNorm(currentPct / 100);
+      }
+
+      setPct(100);
+
+      knobEl.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        dragging = true;
+        startY = e.clientY;
+        startPct = currentPct;
+        knobEl.classList.add('dragging');
+        knobEl.setPointerCapture(e.pointerId);
+      });
+
+      knobEl.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const deltaY = startY - e.clientY;
+        setPct(startPct + deltaY * 0.75);
+      });
+
+      const endDrag = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        knobEl.classList.remove('dragging');
+        try { knobEl.releasePointerCapture(e.pointerId); } catch (err) {}
+      };
+
+      knobEl.addEventListener('pointerup', endDrag);
+      knobEl.addEventListener('pointercancel', endDrag);
+
+      knobEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const step = e.deltaY < 0 ? 4 : -4;
+        setPct(currentPct + step);
+      }, { passive: false });
+
+      knobEl.addEventListener('dblclick', () => setPct(100));
+
+      knobEl.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          setPct(currentPct + 5);
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          setPct(currentPct - 5);
+        }
+      });
+    }
+
+    bindRotaryVolumeKnob(
+      document.getElementById('volAKnob'),
+      document.getElementById('volAArc'),
+      document.getElementById('volAVal'),
+      (norm) => {
+        volDeckA = norm;
+        applyDeckFxState();
+      }
+    );
+
+    bindRotaryVolumeKnob(
+      document.getElementById('volBKnob'),
+      document.getElementById('volBArc'),
+      document.getElementById('volBVal'),
+      (norm) => {
+        volDeckB = norm;
+        applyDeckFxState();
+      }
+    );
     document.getElementById('distASlider').oninput = (e) => {
       initAudioContext();
       distDeckA = Number(e.target.value) / 100;
