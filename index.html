@@ -1482,8 +1482,8 @@
     .sample-slots-stack {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      margin-top: auto;
+      gap: 4px;
+      margin-top: 2px;
       width: 100%;
     }
     .sample-slot-row {
@@ -1493,14 +1493,14 @@
       width: 100%;
     }
     .slot-arm-btn {
-      width: 24px;
+      width: 22px;
       flex-shrink: 0;
-      border-radius: 6px;
+      border-radius: 5px;
       border: 1px solid #2A323D;
       background: #0F141A;
       color: #64748B;
       font-family: 'JetBrains Mono', monospace;
-      font-size: 0.64rem;
+      font-size: 0.6rem;
       font-weight: 800;
       cursor: pointer;
       display: inline-flex;
@@ -1521,36 +1521,74 @@
     .sample-slot-row .sample-play-btn {
       flex: 1;
       margin-top: 0;
-      padding: 7px 5px;
-      font-size: 0.59rem;
+      padding: 5px 4px;
+      font-size: 0.56rem;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .btn-clear-recs {
+
+    /* INTERRUPTOR FÍSICO TIPO DE LUZ (WALL / ROCKER SWITCH) PARA LIMPAR */
+    .wall-switch-btn {
       width: 100%;
-      padding: 6px 6px;
+      padding: 4px 5px;
       border-radius: 6px;
-      border: 1px solid #2A323D;
-      background: #10141A;
-      color: #64748B;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.58rem;
-      font-weight: 800;
-      letter-spacing: 0.4px;
-      text-transform: uppercase;
+      border: 1px solid #262E38;
+      background: #0B0E12;
       cursor: not-allowed;
-      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      transition: all 0.16s;
     }
-    .btn-clear-recs.has-any {
+    .wall-switch-btn.has-any {
       cursor: pointer;
       border-color: rgba(255, 92, 92, 0.55);
-      background: rgba(255, 59, 48, 0.12);
-      color: #FF7B72;
+      background: #12161C;
     }
-    .btn-clear-recs.has-any:hover {
-      background: rgba(255, 59, 48, 0.24);
-      box-shadow: 0 0 12px rgba(255, 59, 48, 0.32);
+    .wall-switch-btn.has-any:hover {
+      border-color: rgba(255, 110, 100, 0.85);
+      box-shadow: 0 0 10px rgba(255, 59, 48, 0.22);
+    }
+    .wall-switch-plate {
+      width: 24px;
+      height: 15px;
+      border-radius: 3px;
+      background: #1B212A;
+      border: 1px solid #333E4D;
+      padding: 1.5px;
+      display: flex;
+      align-items: center;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.8);
+      flex-shrink: 0;
+    }
+    .wall-switch-paddle {
+      width: 100%;
+      height: 100%;
+      border-radius: 2px;
+      background: linear-gradient(180deg, #334155 0%, #1E293B 100%);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.75);
+      transform: translateY(-0.5px);
+      transition: all 0.14s ease;
+    }
+    .wall-switch-btn.has-any .wall-switch-paddle {
+      background: linear-gradient(180deg, #F87171 0%, #DC2626 100%);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.85), 0 0 6px rgba(248, 113, 113, 0.45);
+      transform: translateY(0.5px);
+    }
+    .wall-switch-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.55rem;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      color: #64748B;
+      text-transform: uppercase;
+      flex: 1;
+      text-align: left;
+    }
+    .wall-switch-btn.has-any .wall-switch-label {
+      color: #FF8A80;
     }
 
   </style>
@@ -1561,7 +1599,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.34</span>
+        <span class="version-tag mono">v1.35</span>
       </div>
       <p class="modal-subtitle">
         Conecte sua chave de desenvolvedor do Spotify para ligar a cabine Auto-DJ neste navegador.
@@ -1612,7 +1650,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.34</span>
+        <span class="version-tag mono">v1.35</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1695,7 +1733,10 @@
                 </div>
                 <span class="lever-status-text" id="leverStatusText">REC + FX</span>
               </button>
-              <button type="button" id="btnClearCaptured" class="btn-clear-recs" disabled title="Limpar os dois sons gravados">✕ LIMPAR</button>
+              <button type="button" id="btnClearCaptured" class="wall-switch-btn" disabled title="Interruptor para limpar os sons gravados">
+                <span class="wall-switch-plate"><span class="wall-switch-paddle"></span></span>
+                <span class="wall-switch-label">LIMPAR</span>
+              </button>
             </div>
           </div>
 
@@ -1718,6 +1759,10 @@
               <div class="sample-slot-row">
                 <button type="button" id="btnArmSlot1" class="slot-arm-btn" title="Selecionar Slot 2 para próxima gravação">2</button>
                 <button type="button" id="btnPlayCaptured1" class="sample-play-btn" disabled title="Tocar / Parar áudio limpo do Slot 2">▶ REC 2</button>
+              </div>
+              <div class="sample-slot-row">
+                <button type="button" id="btnArmSlot2" class="slot-arm-btn" title="Selecionar Slot 3 para próxima gravação">3</button>
+                <button type="button" id="btnPlayCaptured2" class="sample-play-btn" disabled title="Tocar / Parar áudio limpo do Slot 3">▶ REC 3</button>
               </div>
             </div>
           </div>
@@ -2110,7 +2155,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.34 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.35 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -3406,9 +3451,10 @@
     let cleanLiveRecordedSamples = 0;
     let scratchHoldStartMs = 0;
 
-    let capturedCleanBuffers = [null, null];
-    let activeCleanPlaySources = [null, null];
-    let armedSampleSlot = 0; // 0 = Slot 1, 1 = Slot 2
+    const NUM_SAMPLE_SLOTS = 3;
+    let capturedCleanBuffers = [null, null, null];
+    let activeCleanPlaySources = [null, null, null];
+    let armedSampleSlot = 0; // 0 = Slot 1, 1 = Slot 2, 2 = Slot 3
     let recordingSlotIndex = -1;
 
     function getCurrentLeverMode() {
@@ -3433,7 +3479,7 @@
     }
 
     function updateAllSampleSlotsUI() {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < NUM_SAMPLE_SLOTS; i++) {
         const armBtn = document.getElementById(`btnArmSlot${i}`);
         if (armBtn) {
           armBtn.classList.toggle('is-armed', armedSampleSlot === i);
@@ -3470,7 +3516,7 @@
 
       const clearBtn = document.getElementById('btnClearCaptured');
       if (clearBtn) {
-        const hasAny = Boolean(capturedCleanBuffers[0] || capturedCleanBuffers[1]);
+        const hasAny = capturedCleanBuffers.some(Boolean);
         clearBtn.disabled = !hasAny;
         clearBtn.classList.toggle('has-any', hasAny);
       }
@@ -3479,11 +3525,13 @@
     function commitRecordedBufferToSlot(slotIdx, buf) {
       stopCapturedCleanPlayback(slotIdx);
       capturedCleanBuffers[slotIdx] = buf;
-      // Auto-arma o outro slot se ele ainda estiver vazio (facilita gravar 1 e depois 2 direto!)
-      if (slotIdx === 0 && !capturedCleanBuffers[1]) {
-        armedSampleSlot = 1;
-      } else if (slotIdx === 1 && !capturedCleanBuffers[0]) {
-        armedSampleSlot = 0;
+      // Auto-arma o próximo slot vazio na sequência (1 -> 2 -> 3)
+      for (let step = 1; step <= NUM_SAMPLE_SLOTS; step++) {
+        const cand = (slotIdx + step) % NUM_SAMPLE_SLOTS;
+        if (!capturedCleanBuffers[cand]) {
+          armedSampleSlot = cand;
+          break;
+        }
       }
       recordingSlotIndex = -1;
       updateAllSampleSlotsUI();
@@ -3596,9 +3644,8 @@
     }
 
     function clearAllCapturedSamples() {
-      stopCapturedCleanPlayback(0);
-      stopCapturedCleanPlayback(1);
-      capturedCleanBuffers = [null, null];
+      for (let i = 0; i < NUM_SAMPLE_SLOTS; i++) stopCapturedCleanPlayback(i);
+      capturedCleanBuffers = [null, null, null];
       armedSampleSlot = 0;
       recordingSlotIndex = -1;
       updateAllSampleSlotsUI();
@@ -3655,7 +3702,7 @@
       };
     }
 
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < NUM_SAMPLE_SLOTS; i++) {
       const armBtn = document.getElementById(`btnArmSlot${i}`);
       if (armBtn) {
         armBtn.onclick = () => {
@@ -4066,7 +4113,7 @@
         // 2) Leitura REAL do motor DSP (scratch no Vinil B, samples gravados e beats de transição)
         const dspRms = measureNodeRms(analyser, timeDomainData);
         const hasDspAudio = dspRms > 0.005;
-        const hasSamplePlaying = Boolean(activeCleanPlaySources[0] || activeCleanPlaySources[1]);
+        const hasSamplePlaying = activeCleanPlaySources.some(Boolean);
 
         // --- CÁLCULO DO VU ESQUERDO (DECK A) ---
         let targetL = 0;
