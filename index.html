@@ -1561,7 +1561,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.32</span>
+        <span class="version-tag mono">v1.33</span>
       </div>
       <p class="modal-subtitle">
         Conecte sua chave de desenvolvedor do Spotify para ligar a cabine Auto-DJ neste navegador.
@@ -1612,7 +1612,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.32</span>
+        <span class="version-tag mono">v1.33</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -2110,7 +2110,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.32 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.33 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -2408,7 +2408,14 @@
         tabDelayGain.connect(tabMasterGain);
 
         tabMasterGain.connect(analyser);
-        analyser.connect(audioCtx.destination);
+        const masterLimiter = audioCtx.createDynamicsCompressor();
+        masterLimiter.threshold.value = -6;
+        masterLimiter.knee.value = 10;
+        masterLimiter.ratio.value = 12;
+        masterLimiter.attack.value = 0.003;
+        masterLimiter.release.value = 0.15;
+        analyser.connect(masterLimiter);
+        masterLimiter.connect(audioCtx.destination);
       }
       if (audioCtx.state === 'suspended') audioCtx.resume();
       loadScratchMp3();
@@ -2550,22 +2557,22 @@
       if (capturedTailSrc) {
         const tailFilter = audioCtx.createBiquadFilter();
         tailFilter.type = 'lowpass';
-        tailFilter.frequency.setValueAtTime(15000, now + act1EndSec);
-        tailFilter.frequency.exponentialRampToValueAtTime(320, now + 24.5);
+        tailFilter.frequency.setValueAtTime(14000, now + act1EndSec);
+        tailFilter.frequency.exponentialRampToValueAtTime(280, now + 21.5);
 
         const tailGain = audioCtx.createGain();
         tailGain.gain.setValueAtTime(0.0001, now);
         tailGain.gain.setValueAtTime(0.0001, now + act1EndSec - 0.1);
-        tailGain.gain.linearRampToValueAtTime(0.68, now + act1EndSec + 0.6);
-        tailGain.gain.linearRampToValueAtTime(0.32, now + act2EndSec);
-        tailGain.gain.exponentialRampToValueAtTime(0.0001, now + 24.5);
+        tailGain.gain.linearRampToValueAtTime(0.52, now + act1EndSec + 0.6);
+        tailGain.gain.linearRampToValueAtTime(0.20, now + 18.5);
+        tailGain.gain.exponentialRampToValueAtTime(0.0001, now + 21.5);
 
         capturedTailSrc.connect(tailFilter);
         tailFilter.connect(tailGain);
         tailGain.connect(analyser);
 
         capturedTailSrc.start(now + Math.max(0, act1EndSec - 0.1));
-        capturedTailSrc.stop(now + 24.6);
+        capturedTailSrc.stop(now + 21.6);
       }
 
       // -----------------------------------------------------------------------
@@ -2662,10 +2669,11 @@
         let includeBassGroove = true;
 
         if (relSec < act1EndSec) {
-          // ATO 1 (0s - 10s): Beats da 1ª música mais fortes e mais altos
+          // ATO 1 (0s - 10s): Beats da 1ª música presentes sem estourar
+          const p1 = relSec / 10;
           currentBpm = bpmFrom;
           activeHz = outgoingKickHz;
-          beatLoudness = 1.0;
+          beatLoudness = 0.65 + 0.20 * Math.sin(p1 * Math.PI * 0.5);
           includeBassGroove = true;
         } else if (relSec < act2EndSec) {
           // ATO 2 (10s - 20s): Beat transitório no meio
@@ -2674,35 +2682,36 @@
           const neutralMix = 0.65 + 0.35 * Math.sin(p2 * Math.PI);
           const baseBlend = outgoingKickHz * (1 - p2) + incomingKickHz * p2;
           activeHz = baseBlend * (1 - neutralMix) + neutralKickHz * neutralMix;
-          beatLoudness = 0.68;
+          beatLoudness = 0.62;
           includeBassGroove = absDiff <= 18;
         } else {
-          // ATO 3 (20s - 30s): Beats da próxima música mais presentes e mais altos
+          // ATO 3 (20s - 30s): Beats da próxima música presentes no início e saindo suavemente até 0%
+          // enquanto a Música B assume 100% da pista (evita som estourado no final!)
           const p3 = (relSec - act2EndSec) / 10;
           currentBpm = bpmTo;
           activeHz = incomingKickHz;
-          beatLoudness = 1.05 - p3 * 0.25;
-          includeBassGroove = true;
+          beatLoudness = Math.max(0.02, 0.78 * Math.pow(1 - p3, 1.35));
+          includeBassGroove = p3 < 0.75;
         }
 
         const stepSec = 60 / Math.max(60, currentBpm);
 
-        // Kick principal
+        // Kick principal (ganho calibrado para somar limpo com a faixa do Spotify)
         const kickOsc = audioCtx.createOscillator();
         const kickGain = audioCtx.createGain();
         kickOsc.type = 'sine';
-        kickOsc.frequency.setValueAtTime(Math.min(152, activeHz * 2.2), t);
-        kickOsc.frequency.exponentialRampToValueAtTime(Math.max(34, activeHz), t + 0.13);
+        kickOsc.frequency.setValueAtTime(Math.min(148, activeHz * 2.1), t);
+        kickOsc.frequency.exponentialRampToValueAtTime(Math.max(36, activeHz), t + 0.13);
 
-        kickGain.gain.setValueAtTime(Math.min(0.85, 0.72 * beatLoudness), t);
-        kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+        kickGain.gain.setValueAtTime(Math.min(0.46, 0.44 * beatLoudness), t);
+        kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.23);
 
         kickOsc.connect(kickGain);
         kickGain.connect(analyser);
         kickOsc.start(t);
-        kickOsc.stop(t + 0.26);
+        kickOsc.stop(t + 0.24);
 
-        // Groove de grave no contra-tempo
+        // Groove de grave no contra-tempo (suave para não clipar com o grave da Música B)
         if (includeBassGroove) {
           const bassTime = t + stepSec * 0.5;
           if (bassTime < endTime) {
@@ -2715,10 +2724,10 @@
             bassOsc.frequency.setValueAtTime(isAccent ? activeHz * 1.5 : activeHz, bassTime);
 
             bassFilter.type = 'lowpass';
-            bassFilter.frequency.setValueAtTime(isAccent ? 480 : 310, bassTime);
+            bassFilter.frequency.setValueAtTime(isAccent ? 420 : 280, bassTime);
 
-            bassGain.gain.setValueAtTime(Math.min(0.45, 0.30 * beatLoudness), bassTime);
-            bassGain.gain.exponentialRampToValueAtTime(0.001, bassTime + stepSec * 0.42);
+            bassGain.gain.setValueAtTime(Math.min(0.20, 0.16 * beatLoudness), bassTime);
+            bassGain.gain.exponentialRampToValueAtTime(0.001, bassTime + stepSec * 0.40);
 
             bassOsc.connect(bassFilter);
             bassFilter.connect(bassGain);
