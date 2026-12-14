@@ -295,6 +295,20 @@
       padding: 4px 2px;
     }
 
+
+    .header-logo-img {
+      height: 36px;
+      width: auto;
+      display: block;
+      filter: drop-shadow(0 0 10px rgba(0, 229, 255, 0.25));
+    }
+    .modal-logo-img {
+      height: 32px;
+      width: auto;
+      display: block;
+      filter: drop-shadow(0 0 8px rgba(0, 229, 255, 0.22));
+    }
+
     .brand-wrap {
       display: flex;
       align-items: baseline;
@@ -753,39 +767,80 @@
       transform: rotate(14deg);
     }
 
-    .deck-footer {
+    .deck-playlist-box {
       width: 100%;
+      margin-top: 10px;
+      background: #0D1014;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .deck-playlist-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-top: 8px;
-      padding: 0 6px;
+      padding: 7px 11px;
+      background: #171C22;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: var(--muted);
     }
 
-    .play-btn-deck {
+    .deck-playlist-scroll {
+      max-height: 156px;
+      overflow-y: auto;
+    }
+
+    .deck-track-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 11px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      font-size: 0.76rem;
+      cursor: pointer;
+      transition: background 0.14s;
+      gap: 8px;
+    }
+    .deck-track-row:last-child { border-bottom: none; }
+    .deck-track-row:hover { background: rgba(255, 255, 255, 0.04); }
+    .deck-track-row.is-curr { background: rgba(0, 229, 255, 0.10); }
+    .deck-track-row.is-nxt { background: rgba(57, 255, 20, 0.09); }
+
+    .deck-track-main {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .deck-track-bpm {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .deck-play-pill {
       background: rgba(0, 229, 255, 0.14);
       border: 1px solid var(--cyan);
       color: var(--cyan);
-      padding: 7px 16px;
-      border-radius: 6px;
+      padding: 4px 10px;
+      border-radius: 5px;
       font-weight: 800;
-      font-size: 0.78rem;
-      letter-spacing: 0.5px;
+      font-size: 0.68rem;
+      letter-spacing: 0.4px;
       cursor: pointer;
       transition: all 0.15s;
     }
-    .play-btn-deck:hover { background: rgba(0, 229, 255, 0.28); box-shadow: 0 0 12px var(--cyan-glow); }
-    .play-btn-deck:disabled { opacity: 0.4; cursor: not-allowed; }
-
-    .cue-indicator {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: var(--acid);
-      letter-spacing: 0.6px;
-    }
+    .deck-play-pill:hover { background: rgba(0, 229, 255, 0.28); }
+    .deck-play-pill:disabled { opacity: 0.4; cursor: not-allowed; }
 
     /* CENTRAL MIXER */
     .mixer-panel {
@@ -1007,8 +1062,8 @@
   <div id="setupModal" class="setup-modal-backdrop hidden">
     <div class="setup-modal">
       <div class="modal-brand">
-        <div class="logo">x<span class="logo-b">B</span>eat</div>
-        <span class="version-tag mono">v1.8</span>
+        <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
+        <span class="version-tag mono">v1.10</span>
       </div>
       <p class="modal-subtitle">
         Conecte sua chave de desenvolvedor do Spotify para ligar a cabine Auto-DJ neste navegador.
@@ -1058,8 +1113,8 @@
     <!-- TOP BAR -->
     <header class="topbar">
       <div class="brand-wrap">
-        <div class="logo">x<span class="logo-b">B</span>eat</div>
-        <span class="version-tag mono">v1.8</span>
+        <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
+        <span class="version-tag mono">v1.10</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1116,9 +1171,16 @@
           </div>
         </div>
 
-        <div class="deck-footer">
-          <button id="btnPlaySet" class="play-btn-deck" disabled>▶ INICIAR SET</button>
-          <span class="deck-label mono" id="sourceLeftLabel">READY</span>
+        <div class="deck-playlist-box">
+          <div class="deck-playlist-head">
+            <span style="color: var(--cyan);">PLAYLIST • <span id="trackCount">0</span> FAIXAS</span>
+            <button type="button" id="btnPlaySet" class="deck-play-pill" disabled>▶ INICIAR SET</button>
+          </div>
+          <div class="deck-playlist-scroll" id="playlistContainerLeft">
+            <div class="deck-track-row" style="color: var(--muted); cursor: default;">
+              <span class="deck-track-main">Carregue uma playlist ou clique em Set Demo.</span>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1192,9 +1254,16 @@
           </div>
         </div>
 
-        <div class="deck-footer">
-          <span class="deck-label mono" id="nextDeltaLabel">AUTO-MATCH</span>
-          <span class="cue-indicator"><span class="dot"></span> CUE / READY</span>
+        <div class="deck-playlist-box">
+          <div class="deck-playlist-head">
+            <span style="color: var(--acid);">FILA PRÓXIMA • CLIQUE PARA DEFINIR</span>
+            <span class="mono" id="nextDeltaLabel" style="color: var(--muted);">--</span>
+          </div>
+          <div class="deck-playlist-scroll" id="playlistContainerRight">
+            <div class="deck-track-row" style="color: var(--muted); cursor: default;">
+              <span class="deck-track-main">Aguardando faixas na fila...</span>
+            </div>
+          </div>
         </div>
       </section>
     </main>
@@ -1204,16 +1273,7 @@
       <canvas id="visualizer" width="1200" height="86"></canvas>
     </section>
 
-    <!-- PLAYLIST QUEUE -->
-    <section class="queue-card">
-      <div class="queue-header">
-        <span>FILA DA PLAYLIST (<span id="trackCount">0</span> FAIXAS)</span>
-        <span style="color: var(--muted); font-weight: 500;">Clique em qualquer música para definir como Próxima</span>
-      </div>
-      <div class="queue-list" id="playlistContainer">
-        <div class="queue-item" style="color: var(--muted); cursor: default;">Selecione uma playlist acima ou clique em "Set Demo".</div>
-      </div>
-    </section>
+
   </div>
 
   <script>
@@ -1547,7 +1607,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.8 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.10 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -1600,8 +1660,117 @@
     }
 
     // =========================================================================
-    // 3. MOTOR WEB AUDIO API (TRUE OVERLAPPING CROSSFADE + SDK VOLUME FADES)
+    // 3. MOTOR WEB AUDIO API (BEAT EXTRACTION + REGRAS DE TRANSIÇÃO + CROSSFADE)
     // =========================================================================
+    // Perfil rítmico extraído do áudio real da música atual (via AnalyserNode):
+    // - kickFreqHz: frequência dominante do bumbo/grave (36Hz - 115Hz)
+    // - transientStrength: energia de transiente/ataque (0.0 a 1.0)
+    // - brightness: presença de agudos/hi-hats (0.0 a 1.0)
+    // - beatIntervalsMs / detectedBeatMs: intervalos medidos entre picos de grave
+    let extractedBeatProfile = {
+      kickFreqHz: 56,
+      transientStrength: 0.55,
+      brightness: 0.45,
+      detectedBeatMs: null,
+      lastKickTimeMs: 0,
+      kickCount: 0
+    };
+
+    function resetBeatProfile() {
+      extractedBeatProfile = {
+        kickFreqHz: 56,
+        transientStrength: 0.55,
+        brightness: 0.45,
+        detectedBeatMs: null,
+        lastKickTimeMs: 0,
+        kickCount: 0
+      };
+    }
+
+    function updateBeatProfileFromSpectrum() {
+      if (!analyser || !freqData || !isPlaying || isTransitioning) return;
+      analyser.getByteFrequencyData(freqData);
+
+      // Com fftSize = 256 e ~44100Hz, cada bin ~ 172Hz; bins 0..2 cobrem sub/grave até ~340Hz
+      let lowWeightedSum = 0;
+      let lowWeightTotal = 0;
+      let lowEnergy = 0;
+      for (let b = 0; b <= 3 && b < freqData.length; b++) {
+        const amp = freqData[b] / 255;
+        lowEnergy += amp;
+        const approxHz = 38 + b * 24; // 38Hz, 62Hz, 86Hz, 110Hz
+        lowWeightedSum += approxHz * amp;
+        lowWeightTotal += amp;
+      }
+      lowEnergy /= 4;
+
+      if (lowWeightTotal > 0.15) {
+        const measuredHz = Math.max(38, Math.min(115, lowWeightedSum / lowWeightTotal));
+        extractedBeatProfile.kickFreqHz = extractedBeatProfile.kickFreqHz * 0.85 + measuredHz * 0.15;
+      }
+
+      let highEnergy = 0;
+      const startHi = Math.floor(freqData.length * 0.55);
+      for (let b = startHi; b < freqData.length; b++) {
+        highEnergy += freqData[b] / 255;
+      }
+      highEnergy = highEnergy / Math.max(1, freqData.length - startHi);
+      extractedBeatProfile.brightness = extractedBeatProfile.brightness * 0.88 + highEnergy * 0.12;
+
+      const nowMs = performance.now();
+      if (lowEnergy > 0.52 && (nowMs - extractedBeatProfile.lastKickTimeMs) > 260) {
+        if (extractedBeatProfile.lastKickTimeMs > 0) {
+          const dt = nowMs - extractedBeatProfile.lastKickTimeMs;
+          // Filtra intervalos compatíveis com BPM entre 75 e 175 (340ms a 800ms)
+          if (dt >= 340 && dt <= 800) {
+            extractedBeatProfile.detectedBeatMs = extractedBeatProfile.detectedBeatMs
+              ? (extractedBeatProfile.detectedBeatMs * 0.7 + dt * 0.3)
+              : dt;
+          }
+        }
+        extractedBeatProfile.lastKickTimeMs = nowMs;
+        extractedBeatProfile.kickCount++;
+        extractedBeatProfile.transientStrength = Math.min(1.0, lowEnergy * 1.15);
+      }
+    }
+
+    // Classifica o estilo/regra da transição com base nos BPMs, diferença e perfil extraído
+    function computeTransitionPlan(currTrack, nextTrack) {
+      const bpmFrom = currTrack?.bpm || 124;
+      const bpmTo = nextTrack?.bpm || 124;
+      const diff = bpmTo - bpmFrom;
+      const absDiff = Math.abs(diff);
+
+      // Regras de mixagem:
+      // 1) Diferença <= 5 BPM: Beat Match / Groove Lock (reforça o beat da música atual na saída e encaixa o beat da próxima na entrada)
+      // 2) Diferença entre 6 e 16 BPM: Rampa de BPM + Beat Neutro/Híbrido (evita choque rítmico mantendo pulso estável)
+      // 3) Diferença > 16 BPM: Salto grande de andamento -> Ponte com Echo Wash + Pulso Neutro (sem "vento" excessivo)
+      if (absDiff <= 5) {
+        return {
+          ruleCode: 'BEAT_LOCK',
+          shortLabel: `BEAT LOCK (${diff >= 0 ? '+' : ''}${diff}) • BEAT ATUAL → PRÓXIMA`,
+          fullLabel: `BEAT LOCK (${diff >= 0 ? '+' : ''}${diff} BPM) • REFORÇA BEAT ATUAL → ENCAIXA PRÓXIMA`,
+          neutralRatio: 0.25,
+          fxIntensity: 0.35
+        };
+      } else if (absDiff <= 16) {
+        return {
+          ruleCode: 'BPM_RAMP_HYBRID',
+          shortLabel: `BPM RAMP (${diff >= 0 ? '+' : ''}${diff}) • BEAT + NEUTRO`,
+          fullLabel: `BPM RAMP (${bpmFrom}→${bpmTo} BPM) • BEAT ATUAL → NEUTRO → BEAT PRÓXIMA`,
+          neutralRatio: 0.55,
+          fxIntensity: 0.45
+        };
+      } else {
+        return {
+          ruleCode: 'ECHO_BRIDGE_NEUTRAL',
+          shortLabel: `SALTO ${diff >= 0 ? '+' : ''}${diff} BPM • ECHO + BEAT NEUTRO`,
+          fullLabel: `SALTO ALTO (${bpmFrom}→${bpmTo} BPM) • ECHO WASH + BEAT NEUTRO`,
+          neutralRatio: 0.85,
+          fxIntensity: 0.55
+        };
+      }
+    }
     let audioCtx = null;
     let tabSource = null;
     let tabFilter = null;
@@ -1897,128 +2066,139 @@
       }, 75);
 
       // -----------------------------------------------------------------------
-      // 3) EFEITO CROSS / DJ BRIDGE POR CIMA DAS DUAS FAIXAS:
-      //    - Riser crescendo até o cruzamento + Downlifter lavando na entrada da Faixa 2
-      //    - Synth Pad quente cobrindo o ponto de crossover
-      //    - Kick + Hi-Hat em rampa de BPM (bpmFrom -> bpmTo)
+      // 3) MOTOR DE BEAT + TRANSIÇÃO ADAPTATIVA (MENOS "VENTO", MAIS BEAT):
+      //    - Primeira metade: reforça o beat extraído da música atual (kickFreqHz)
+      //    - Centro: mistura beat neutro (54Hz, sem agudo de vento) se o salto for grande
+      //    - Segunda metade: encaixa o pulso no BPM e caráter da próxima faixa
       // -----------------------------------------------------------------------
+      const currTrackObj = playlist[currentIndex];
+      const nextTrackObj = playlist[nextIndex];
+      const plan = computeTransitionPlan(currTrackObj, nextTrackObj);
+      document.getElementById('dspState').textContent = `DSP [${prefix}]: ${plan.shortLabel}`;
+
       const bufferSize = audioCtx.sampleRate * durationSec;
       const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const output = noiseBuffer.getChannelData(0);
       for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
 
-      // 3a. Riser + Downlifter (Filter Sweep)
-      const sweepSrc = audioCtx.createBufferSource();
-      sweepSrc.buffer = noiseBuffer;
+      const outgoingKickHz = extractedBeatProfile.kickFreqHz || 56;
+      const incomingKickHz = 46 + ((nextIndex * 11 + bpmTo) % 24); // Frequência base da próxima faixa
+      const neutralKickHz = 54; // Beat neutro encorpado sem caráter extremo
 
-      const sweepFilter = audioCtx.createBiquadFilter();
-      sweepFilter.type = 'bandpass';
-      sweepFilter.Q.value = 3.2;
-      sweepFilter.frequency.setValueAtTime(180, now);
-      sweepFilter.frequency.exponentialRampToValueAtTime(4800, now + switchPointSec);
-      sweepFilter.frequency.exponentialRampToValueAtTime(260, now + durationSec);
+      // Sub-sweep suave (sem chiado agudo tipo vento) apenas se houver salto de BPM
+      if (absDiff > 5) {
+        const sweepSrc = audioCtx.createBufferSource();
+        sweepSrc.buffer = noiseBuffer;
 
-      const sweepGain = audioCtx.createGain();
-      sweepGain.gain.setValueAtTime(0.001, now);
-      sweepGain.gain.linearRampToValueAtTime(0.26, now + switchPointSec);
-      sweepGain.gain.linearRampToValueAtTime(0.14, now + switchPointSec + 2.2);
-      sweepGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+        const sweepFilter = audioCtx.createBiquadFilter();
+        sweepFilter.type = 'lowpass';
+        sweepFilter.frequency.setValueAtTime(240, now);
+        sweepFilter.frequency.exponentialRampToValueAtTime(920, now + switchPointSec);
+        sweepFilter.frequency.exponentialRampToValueAtTime(190, now + durationSec);
 
-      sweepSrc.connect(sweepFilter);
-      sweepFilter.connect(sweepGain);
-      sweepGain.connect(analyser);
-      sweepSrc.start(now);
+        const sweepGain = audioCtx.createGain();
+        const peakSweep = Math.min(0.11, plan.fxIntensity * 0.2);
+        sweepGain.gain.setValueAtTime(0.001, now);
+        sweepGain.gain.linearRampToValueAtTime(peakSweep, now + switchPointSec);
+        sweepGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
-      // 3b. Warm Ambient Cross Pad (costura harmônica no centro do crossfade)
+        sweepSrc.connect(sweepFilter);
+        sweepFilter.connect(sweepGain);
+        sweepGain.connect(analyser);
+        sweepSrc.start(now);
+      }
+
+      // Pad harmônico sutil na transição
       const padOsc1 = audioCtx.createOscillator();
-      const padOsc2 = audioCtx.createOscillator();
       const padFilter = audioCtx.createBiquadFilter();
       const padGain = audioCtx.createGain();
-
-      padOsc1.type = 'sawtooth';
-      padOsc2.type = 'triangle';
-      padOsc1.frequency.setValueAtTime(110, now);
-      padOsc2.frequency.setValueAtTime(164.81, now); // Quinta justa quente
+      padOsc1.type = 'triangle';
+      padOsc1.frequency.setValueAtTime(outgoingKickHz * 2, now);
+      padOsc1.frequency.linearRampToValueAtTime(incomingKickHz * 2, now + durationSec);
 
       padFilter.type = 'lowpass';
-      padFilter.frequency.setValueAtTime(280, now);
-      padFilter.frequency.exponentialRampToValueAtTime(1600, now + switchPointSec);
+      padFilter.frequency.setValueAtTime(420, now);
+      padFilter.frequency.linearRampToValueAtTime(750, now + switchPointSec);
       padFilter.frequency.exponentialRampToValueAtTime(220, now + durationSec);
 
-      padGain.gain.setValueAtTime(0.001, now);
-      padGain.gain.linearRampToValueAtTime(0.11, now + switchPointSec);
+      padGain.gain.setValueAtTime(0.0001, now);
+      padGain.gain.linearRampToValueAtTime(0.065, now + switchPointSec);
       padGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
       padOsc1.connect(padFilter);
-      padOsc2.connect(padFilter);
       padFilter.connect(padGain);
       padGain.connect(analyser);
       padOsc1.start(now);
-      padOsc2.start(now);
       padOsc1.stop(now + durationSec + 0.05);
-      padOsc2.stop(now + durationSec + 0.05);
 
-      // 3c. Sub-Bass Impact exato no ponto de entrada da Faixa 2
-      const impOsc = audioCtx.createOscillator();
-      const impGain = audioCtx.createGain();
-      impOsc.type = 'sine';
-      impOsc.frequency.setValueAtTime(110, now + switchPointSec);
-      impOsc.frequency.exponentialRampToValueAtTime(36, now + switchPointSec + 0.9);
-      impGain.gain.setValueAtTime(0.0001, now);
-      impGain.gain.setValueAtTime(0.45, now + switchPointSec);
-      impGain.gain.exponentialRampToValueAtTime(0.0001, now + switchPointSec + 1.1);
-      impOsc.connect(impGain);
-      impGain.connect(analyser);
-      impOsc.start(now + switchPointSec);
-      impOsc.stop(now + switchPointSec + 1.15);
+      // Sequenciador rítmico de beats:
+      // - Antes do cruzamento: reflete o beat da música atual (bpmFrom + outgoingKickHz)
+      // - No meio: faz ponte com o beat neutro (neutralKickHz) proporcional a plan.neutralRatio
+      // - Após o cruzamento: assume o pulso da próxima faixa (bpmTo + incomingKickHz)
+      let t = now;
+      const endTime = now + durationSec;
+      let beatIdx = 0;
 
-      // 3d. Groove Bridge (Kick + Hi-Hat em rampa suave de BPM)
-      if (diff <= 18) {
-        let t = now;
-        const endTime = now + durationSec;
-        let beatIdx = 0;
-        while (t < endTime) {
-          const progress = (t - now) / durationSec;
-          const currentBpm = bpmFrom + (bpmTo - bpmFrom) * progress;
-          const stepSec = 60 / currentBpm;
+      while (t < endTime) {
+        const progress = (t - now) / durationSec;
+        const afterSwitch = t >= (now + switchPointSec);
 
-          // Kick
-          const osc = audioCtx.createOscillator();
-          const kGain = audioCtx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(132, t);
-          osc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+        // Curva de BPM: na 1ª metade segue bpmFrom; na 2ª metade aproxima/trava em bpmTo
+        const bpmProgress = progress < 0.35
+          ? 0
+          : Math.min(1, (progress - 0.35) / 0.65);
+        const currentBpm = bpmFrom + (bpmTo - bpmFrom) * bpmProgress;
+        const stepSec = 60 / currentBpm;
 
-          const envVol = Math.sin(progress * Math.PI) * 0.48;
-          kGain.gain.setValueAtTime(Math.max(0.001, envVol), t);
-          kGain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
-
-          osc.connect(kGain);
-          kGain.connect(analyser);
-          osc.start(t);
-          osc.stop(t + 0.26);
-
-          // Off-beat Hi-Hat (dá o balanço de pista no meio do cross)
-          const hatTime = t + stepSec * 0.5;
-          if (hatTime < endTime) {
-            const hatSrc = audioCtx.createBufferSource();
-            hatSrc.buffer = noiseBuffer;
-            const hatFilter = audioCtx.createBiquadFilter();
-            hatFilter.type = 'highpass';
-            hatFilter.frequency.value = 7500;
-            const hatGain = audioCtx.createGain();
-            const hatVol = Math.sin(progress * Math.PI) * 0.12;
-            hatGain.gain.setValueAtTime(Math.max(0.001, hatVol), hatTime);
-            hatGain.gain.exponentialRampToValueAtTime(0.0001, hatTime + 0.07);
-            hatSrc.connect(hatFilter);
-            hatFilter.connect(hatGain);
-            hatGain.connect(analyser);
-            hatSrc.start(hatTime, 0, 0.08);
-          }
-
-          t += stepSec;
-          beatIdx++;
+        // Mistura de frequência do beat: atual -> neutro -> próxima
+        let activeHz;
+        if (!afterSwitch) {
+          const blendToNeutral = Math.min(1, (progress / 0.42) * plan.neutralRatio);
+          activeHz = outgoingKickHz * (1 - blendToNeutral) + neutralKickHz * blendToNeutral;
+        } else {
+          const postProgress = (progress - 0.42) / 0.58;
+          const blendFromNeutral = Math.max(0, 1 - (postProgress / 0.5) * plan.neutralRatio);
+          activeHz = incomingKickHz * (1 - blendFromNeutral) + neutralKickHz * blendFromNeutral;
         }
+
+        // Envelope do beat: forte no início (beat atual), estável no cruzamento, firme na próxima
+        const bellEnv = Math.pow(Math.sin(progress * Math.PI), 0.75);
+        const kickVol = Math.max(0.06, bellEnv * 0.52);
+
+        const osc = audioCtx.createOscillator();
+        const kGain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(Math.min(145, activeHz * 2.1), t);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(34, activeHz), t + 0.13);
+
+        kGain.gain.setValueAtTime(kickVol, t);
+        kGain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+
+        osc.connect(kGain);
+        kGain.connect(analyser);
+        osc.start(t);
+        osc.stop(t + 0.25);
+
+        // Hi-hat discreto (proporcional ao brilho extraído da música)
+        const hatTime = t + stepSec * 0.5;
+        if (hatTime < endTime && beatIdx % 1 === 0) {
+          const hatSrc = audioCtx.createBufferSource();
+          hatSrc.buffer = noiseBuffer;
+          const hatFilter = audioCtx.createBiquadFilter();
+          hatFilter.type = 'highpass';
+          hatFilter.frequency.value = 8200;
+          const hatGain = audioCtx.createGain();
+          const hatVol = bellEnv * (0.04 + extractedBeatProfile.brightness * 0.06);
+          hatGain.gain.setValueAtTime(Math.max(0.0005, hatVol), hatTime);
+          hatGain.gain.exponentialRampToValueAtTime(0.0001, hatTime + 0.055);
+          hatSrc.connect(hatFilter);
+          hatFilter.connect(hatGain);
+          hatGain.connect(analyser);
+          hatSrc.start(hatTime, 0, 0.06);
+        }
+
+        t += stepSec;
+        beatIdx++;
       }
 
       // Finaliza a transição limpa
@@ -2138,6 +2318,7 @@
       trackElapsedSec = 0;
       isSimulating = demoMode;
       resetFadeOutDetector();
+      resetBeatProfile();
       document.getElementById('trackCount').textContent = playlist.length;
       document.getElementById('btnPlaySet').disabled = false;
       document.getElementById('btnForceMix').disabled = playlist.length < 2;
@@ -2165,24 +2346,27 @@
     };
 
     function renderPlaylistUI() {
-      const container = document.getElementById('playlistContainer');
-      container.innerHTML = playlist.map((t, idx) => {
+      const leftEl = document.getElementById('playlistContainerLeft');
+      const rightEl = document.getElementById('playlistContainerRight');
+
+      const buildRows = (showNextHighlight) => playlist.map((t, idx) => {
         const isCurr = idx === currentIndex;
         const isNxt = idx === nextIndex;
-        const cls = isCurr ? 'is-current' : (isNxt ? 'is-next' : '');
-        const tag = isCurr
-          ? '<span class="q-tag curr">TOCANDO</span>'
-          : (isNxt ? '<span class="q-tag next">PRÓXIMA</span>' : `<span class="mono" style="color:var(--muted);font-size:0.74rem;">${t.bpm} BPM</span>`);
+        const cls = isCurr ? 'is-curr' : (showNextHighlight && isNxt ? 'is-nxt' : '');
+        const nameColor = isCurr ? 'var(--cyan)' : (showNextHighlight && isNxt ? 'var(--acid)' : '#F1F5F9');
+        const badge = isCurr ? '▶' : (showNextHighlight && isNxt ? 'NEXT' : `${t.bpm}`);
         return `
-          <div class="queue-item ${cls}" onclick="selectAsNext(${idx})">
-            <div>
-              <strong style="color:${isCurr ? 'var(--cyan)' : (isNxt ? 'var(--acid)' : '#F1F5F9')}">${idx + 1}. ${t.name}</strong>
-              <span style="color:var(--muted); margin-left:6px;">— ${t.artist} (${t.bpm} BPM)</span>
-            </div>
-            <div>${tag}</div>
+          <div class="deck-track-row ${cls}" onclick="selectAsNext(${idx})">
+            <span class="deck-track-main" style="color:${nameColor}; font-weight:${isCurr || isNxt ? '700' : '500'};">
+              ${idx + 1}. ${t.name} <span style="color:var(--muted); font-weight:400;">• ${t.artist}</span>
+            </span>
+            <span class="deck-track-bpm mono" style="color:${isCurr ? 'var(--cyan)' : (showNextHighlight && isNxt ? 'var(--acid)' : 'var(--muted)')};">${badge}</span>
           </div>
         `;
       }).join('');
+
+      if (leftEl) leftEl.innerHTML = buildRows(false);
+      if (rightEl) rightEl.innerHTML = buildRows(true);
     }
 
     function updateDecksUI() {
@@ -2193,21 +2377,17 @@
       document.getElementById('nowTitle').textContent = curr.name;
       document.getElementById('nowArtist').textContent = curr.artist;
       document.getElementById('nowBpm').textContent = curr.bpm;
-      document.getElementById('sourceLeftLabel').textContent = `BPM: ${curr.source.toUpperCase()}`;
 
       if (next) {
         document.getElementById('nextTitle').textContent = next.name;
         document.getElementById('nextArtist').textContent = next.artist;
         document.getElementById('nextBpm').textContent = next.bpm;
 
+        const plan = computeTransitionPlan(curr, next);
         const diff = next.bpm - curr.bpm;
         const sign = diff >= 0 ? '+' : '';
         document.getElementById('nextDeltaLabel').textContent = `DELTA: ${sign}${diff} BPM`;
-
-        const strategy = Math.abs(diff) > 18
-          ? `AUTO-MATCH (${sign}${diff} BPM) • ECHO WASH + AMBIENT`
-          : `AUTO-MATCH (${sign}${diff} BPM) • KICK/HAT + RISER`;
-        document.getElementById('transitionPlan').textContent = strategy;
+        document.getElementById('transitionPlan').textContent = plan.shortLabel;
       }
     }
 
@@ -2283,6 +2463,7 @@
       nextIndex = (currentIndex + 1) % playlist.length;
       trackElapsedSec = 0;
       resetFadeOutDetector();
+      resetBeatProfile();
       renderPlaylistUI();
       updateDecksUI();
       playCurrentTrackOnSpotify();
@@ -2313,6 +2494,7 @@
               syncProgressWithSpotify();
             }
 
+            updateBeatProfileFromSpectrum();
             const remaining = curr.durationSec - trackElapsedSec;
             const pct = Math.min(100, (trackElapsedSec / curr.durationSec) * 100);
             document.getElementById('progressBar').style.width = `${pct}%`;
@@ -2329,12 +2511,10 @@
               }
 
               if (remaining <= 45 && remaining > 14 && trackAvgRms > 0.035) {
-                document.getElementById('sourceLeftLabel').textContent = 'OUTRO SCAN: ATIVO';
                 if (rms < trackAvgRms * 0.48) {
                   fadeOutHoldTicks++;
                   if (fadeOutHoldTicks >= 6) {
                     isTransitioning = true;
-                    document.getElementById('sourceLeftLabel').textContent = 'FADE-OUT DETECTADO!';
                     triggerTransitionBridge(curr.bpm, next.bpm, 12, 'FADE-OUT');
                     return;
                   }
