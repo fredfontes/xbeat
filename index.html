@@ -1332,7 +1332,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.24</span>
+        <span class="version-tag mono">v1.25</span>
       </div>
       <p class="modal-subtitle">
         Conecte sua chave de desenvolvedor do Spotify para ligar a cabine Auto-DJ neste navegador.
@@ -1383,7 +1383,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.24</span>
+        <span class="version-tag mono">v1.25</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1880,7 +1880,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.24 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.25 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -3083,17 +3083,17 @@
 
         const len = scratchBufLen;
         for (let i = 0; i < outL.length; i++) {
-          // Inércia realista de prato de vinil
-          scratchRate += (scratchTargetRate - scratchRate) * 0.035;
+          // Resposta ágil de prato de vinil
+          scratchRate += (scratchTargetRate - scratchRate) * 0.06;
 
           const speed = Math.abs(scratchRate);
-          if (speed < 0.03) {
+          if (speed < 0.02) {
             outL[i] = 0;
             outR[i] = 0;
             continue;
           }
 
-          // Avança (ou recua se negativo!) o cabeçote de leitura nos samples reais = PITCH REAL
+          // Avança ou recua o cabeçote nos samples reais = alteração real de PITCH
           scratchPlayhead += scratchRate;
           while (scratchPlayhead < 0) scratchPlayhead += len;
           while (scratchPlayhead >= len) scratchPlayhead -= len;
@@ -3102,18 +3102,16 @@
           const idx1 = (idx0 + 1) % len;
           const frac = scratchPlayhead - idx0;
 
-          // Interpolação linear limpa (evita aliasing áspero no pitch)
           const sL = scratchBufL[idx0] + (scratchBufL[idx1] - scratchBufL[idx0]) * frac;
           const sR = scratchBufR[idx0] + (scratchBufR[idx1] - scratchBufR[idx0]) * frac;
 
-          // Ganho proporcional à velocidade do arrasto (mão parada = silêncio, arrasto rápido = corte nítido)
-          const velGain = Math.min(1.0, speed * 1.35);
+          const velGain = Math.min(1.15, 0.25 + speed * 1.15);
           outL[i] = sL * velGain;
           outR[i] = sR * velGain;
         }
 
-        // Decaimento natural caso o usuário segure o vinil parado sem soltar o mouse/dedo
-        scratchTargetRate *= 0.72;
+        // Decaimento suave se segurar o vinil parado
+        scratchTargetRate *= 0.82;
       };
 
       scratchNode.connect(scratchFilterHP);
@@ -3138,10 +3136,24 @@
         if (!hasReal) {
           isScratching = false;
           scratchUsingRealSong = false;
+          const dsp = document.getElementById('dspPill');
+          const dspTxt = document.getElementById('dspState');
+          if (dsp && dspTxt) {
+            dsp.className = 'pill active-amber';
+            dspTxt.textContent = 'ATIVE "CAPTURAR ÁUDIO DA ABA" P/ SCRATCH REAL NO DECK A';
+          }
           return;
         }
         isScratching = true;
         scratchUsingRealSong = true;
+        // Congela o ring buffer para não gravar o próprio scratch e reduz o áudio contínuo do Spotify (efeito mão no disco)
+        isRecordingRing = false;
+        if (!isTransitioning) {
+          setSpotifySdkVolume(0.06);
+          if (tabMasterGain && (isSimulating || !webDeviceId)) {
+            tabMasterGain.gain.setTargetAtTime(0.06, audioCtx.currentTime, 0.02);
+          }
+        }
       } else {
         // Deck B: usa EXCLUSIVAMENTE o ./scratch.mp3 (ou seu buffer decodificado) com pitch alterado
         isScratching = true;
@@ -3154,24 +3166,31 @@
 
       const volScale = deckId === 'A' ? volDeckA : volDeckB;
       const distBoost = 1 + (deckId === 'A' ? distDeckA : distDeckB) * 0.45;
-      const targetVol = Math.min(1.15, (deckId === 'A' ? 0.98 : 0.78) * volScale * distBoost);
+      const targetVol = Math.min(1.25, (deckId === 'A' ? 1.12 : 0.80) * volScale * distBoost);
       scratchGainNode.gain.cancelScheduledValues(audioCtx.currentTime);
-      scratchGainNode.gain.setTargetAtTime(targetVol, audioCtx.currentTime, 0.015);
+      scratchGainNode.gain.setTargetAtTime(targetVol, audioCtx.currentTime, 0.012);
     }
 
     function feedScratchMotion(velocityRate) {
-      // Limita o pitch entre -3.4x (reverso rápido) e +3.4x (avanço rápido)
-      const clamped = Math.max(-3.4, Math.min(3.4, velocityRate));
+      // Limita o pitch entre -3.6x (reverso rápido) e +3.6x (avanço rápido)
+      const clamped = Math.max(-3.6, Math.min(3.6, velocityRate));
       scratchTargetRate = clamped;
     }
 
     function stopDeckScratchSession() {
+      const wasDeckA = (scratchDeck === 'A' && scratchUsingRealSong);
       isScratching = false;
       scratchTargetRate = 0;
       scratchRate = 0;
       if (scratchGainNode && audioCtx) {
         scratchGainNode.gain.cancelScheduledValues(audioCtx.currentTime);
         scratchGainNode.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.025);
+      }
+      if (wasDeckA) {
+        if (!isTransitioning) {
+          isRecordingRing = true;
+          applyDeckFxState();
+        }
       }
     }
 
