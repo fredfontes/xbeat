@@ -586,7 +586,7 @@
       text-align: center;
       padding: 24px;
       pointer-events: none;
-      z-index: 4;
+      z-index: 10;
     }
 
     .deck-status-tag {
@@ -1129,7 +1129,7 @@
     .vinyl {
       cursor: grab;
       touch-action: none;
-      z-index: 5;
+      z-index: 2;
     }
     .vinyl:active, .vinyl.scratching {
       cursor: grabbing;
@@ -1247,7 +1247,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.11</span>
+        <span class="version-tag mono">v1.20</span>
       </div>
       <p class="modal-subtitle">
         Conecte sua chave de desenvolvedor do Spotify para ligar a cabine Auto-DJ neste navegador.
@@ -1298,7 +1298,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.11</span>
+        <span class="version-tag mono">v1.20</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1787,7 +1787,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.11 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.20 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -2061,6 +2061,7 @@
         analyser.connect(audioCtx.destination);
       }
       if (audioCtx.state === 'suspended') audioCtx.resume();
+      loadScratchMp3();
     }
 
     document.getElementById('btnCapture').onclick = async () => {
@@ -2749,9 +2750,480 @@
     }
 
     // =========================================================================
-    // 5. ESPECTROGRAMA (VISUALIZER) + VU METERS SEMPRE ATIVOS
+    // 5. CONTROLES REAIS: VOLUME, DISTORÇÃO & SCRATCH REAL COM PITCH (DECK A & B)
     // =========================================================================
-    // 5. ROTAÇÃO CONTÍNUA DOS VINIS + VU METERS
+    let volDeckA = 1.0;
+    let volDeckB = 1.0;
+    let distDeckA = 0.0;
+    let distDeckB = 0.0;
+
+    let isScratching = false;
+    let scratchDeck = 'A';
+    let lastScratchAngle = 0;
+    let lastScratchX = 0;
+    let vinylAngleA = 0;
+    let vinylAngleB = 0;
+    let lastFrameMs = performance.now();
+
+    let distortionNode = null;
+
+    // Motor de Scrubbing / Scratch Bidirecional em Tempo Real (com interpolação linear)
+    let scratchNode = null;
+    let scratchGainNode = null;
+    let scratchFilterHP = null;
+    let scratchPresenceEQ = null;
+    let scratchBufL = null;
+    let scratchBufR = null;
+    let scratchBufLen = 0;
+    let scratchPlayhead = 0;
+    let scratchRate = 0;
+    let scratchTargetRate = 0;
+    let scratchUsingRealSong = false;
+
+    // Sample de scratch carregado de ./scratch.mp3 (com fallback sintético caso o arquivo não carregue)
+    let defaultScratchSampleL = null;
+    let defaultScratchSampleR = null;
+    let scratchMp3Loaded = false;
+    let scratchMp3Loading = false;
+
+    async function loadScratchMp3() {
+      if (scratchMp3Loaded || scratchMp3Loading || !audioCtx) return;
+      scratchMp3Loading = true;
+      try {
+        const res = await fetch('./scratch.mp3');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const arrayBuf = await res.arrayBuffer();
+        const decoded = await audioCtx.decodeAudioData(arrayBuf);
+        const ch0 = decoded.getChannelData(0);
+        const ch1 = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : ch0;
+        defaultScratchSampleL = new Float32Array(ch0);
+        defaultScratchSampleR = new Float32Array(ch1);
+        scratchMp3Loaded = true;
+      } catch (e) {
+        // Mantém fallback sintético caso scratch.mp3 ainda não exista no servidor
+      } finally {
+        scratchMp3Loading = false;
+      }
+    }
+
+    function buildDefaultDjScratchSample(sampleRate) {
+      if (defaultScratchSampleL && defaultScratchSampleL.length > 0) return;
+      const durSec = 1.4;
+      const len = Math.floor(sampleRate * durSec);
+      const bufL = new Float32Array(len);
+      const bufR = new Float32Array(len);
+
+      // 3 filtros formantes paralelos (vogal clássica "AAAHHH" de scratch de DJ)
+      // F1 = 740Hz, F2 = 1180Hz, F3 = 2520Hz
+      const makeResonator = (freq, q) => {
+        const w0 = (2 * Math.PI * freq) / sampleRate;
+        const alpha = Math.sin(w0) / (2 * q);
+        const b0 = alpha;
+        const a0 = 1 + alpha;
+        return {
+          b0: b0 / a0,
+          a1: (-2 * Math.cos(w0)) / a0,
+          a2: (1 - alpha) / a0,
+          x1: 0, x2: 0, y1: 0, y2: 0
+        };
+      };
+
+      const f1 = makeResonator(740, 5.5);
+      const f2 = makeResonator(1180, 7.5);
+      const f3 = makeResonator(2520, 9.5);
+
+      const tickBP = (flt, x) => {
+        const y = flt.b0 * (x - flt.x2) - flt.a1 * flt.y1 - flt.a2 * flt.y2;
+        flt.x2 = flt.x1; flt.x1 = x;
+        flt.y2 = flt.y1; flt.y1 = y;
+        return y;
+      };
+
+      let phase = 0;
+      let subPhase = 0;
+      let prevNoise = 0;
+
+      for (let i = 0; i < len; i++) {
+        const t = i / sampleRate;
+        const normT = t / durSec;
+
+        // Pitch vocal expressivo ("Frr-AAAHHH") com leve queda natural e vibrato
+        const f0 = 152 - 14 * normT + Math.sin(2 * Math.PI * 5.2 * t) * 2.2;
+        phase = (phase + f0 / sampleRate) % 1;
+        subPhase = (subPhase + (f0 * 0.5) / sampleRate) % 1;
+
+        // Pulso glotal rico em harmônicos (dente de serra suave + sub-harmônico)
+        const glottal = (2 * phase - 1) * 0.65 + Math.sin(2 * Math.PI * subPhase) * 0.25;
+
+        // Transiente inicial "FF-SHH" (0ms -> 95ms) típico do "Fresh!"
+        const white = Math.random() * 2 - 1;
+        const hpNoise = white - prevNoise * 0.85;
+        prevNoise = white;
+        const consEnv = t < 0.095 ? Math.sin((t / 0.095) * Math.PI) : 0;
+
+        // Envelope vocal sustentado para permitir scratch longo pra frente e pra trás
+        const attack = Math.min(1, t / 0.035);
+        const release = Math.min(1, (durSec - t) / 0.08);
+        const bodyEnv = attack * release;
+
+        const v1 = tickBP(f1, glottal) * 2.6;
+        const v2 = tickBP(f2, glottal) * 2.1;
+        const v3 = tickBP(f3, glottal) * 1.4;
+
+        // Pequeno chiado/estalo analógico de agulha no vinil
+        const vinylCrackle = (Math.random() < 0.0018 ? (Math.random() * 2 - 1) * 0.25 : 0) + hpNoise * 0.025;
+
+        let sample = ((v1 + v2 + v3) * 0.55 + hpNoise * consEnv * 0.55) * bodyEnv + vinylCrackle;
+        // Saturação analógica suave (tanh)
+        sample = Math.tanh(sample * 1.35) * 0.88;
+
+        bufL[i] = sample;
+        bufR[i] = sample * 0.96 + v2 * 0.04 * bodyEnv;
+      }
+
+      defaultScratchSampleL = bufL;
+      defaultScratchSampleR = bufR;
+    }
+
+    // Captura um snapshot real dos últimos ~1.8s da música tocando no ringBuffer
+    function captureRealSongScratchBuffer() {
+      if (!ringBufferL || ringFilledSamples < ringSampleRate * 0.18) {
+        return false;
+      }
+      const targetSec = 1.8;
+      const totalSamples = Math.min(ringFilledSamples, Math.floor(ringSampleRate * targetSec));
+      const snapL = new Float32Array(totalSamples);
+      const snapR = new Float32Array(totalSamples);
+      const len = ringBufferL.length;
+
+      let readPos = (ringWritePos - totalSamples + len) % len;
+      let peak = 0;
+
+      for (let i = 0; i < totalSamples; i++) {
+        const sL = ringBufferL[readPos];
+        const sR = ringBufferR[readPos];
+        snapL[i] = sL;
+        snapR[i] = sR;
+        const a = Math.max(Math.abs(sL), Math.abs(sR));
+        if (a > peak) peak = a;
+        readPos = (readPos + 1) % len;
+      }
+
+      // Se o ring buffer estiver praticamente mudo (ex: aba sem captura real), usa o sample DJ default
+      if (peak < 0.012) {
+        return false;
+      }
+
+      // Normaliza suavemente e aplica micro-fade nas bordas para evitar estalos no loop do scratch
+      const normGain = Math.min(2.2, 0.82 / peak);
+      const edgeFade = Math.min(Math.floor(ringSampleRate * 0.018), Math.floor(totalSamples / 10));
+
+      for (let i = 0; i < totalSamples; i++) {
+        let env = 1.0;
+        if (i < edgeFade) env = i / edgeFade;
+        else if (i > totalSamples - edgeFade) env = (totalSamples - i) / edgeFade;
+        snapL[i] *= normGain * env;
+        snapR[i] *= normGain * env;
+      }
+
+      scratchBufL = snapL;
+      scratchBufR = snapR;
+      scratchBufLen = totalSamples;
+      // Começa perto do final do trecho recém-capturado (ponto atual da música!)
+      scratchPlayhead = Math.max(0, totalSamples - Math.floor(ringSampleRate * 0.25));
+      return true;
+    }
+
+    function makeDistortionCurve(amount01) {
+      const k = amount01 * 140;
+      const nSamples = 44100;
+      const curve = new Float32Array(nSamples);
+      for (let i = 0; i < nSamples; i++) {
+        const x = (i * 2) / nSamples - 1;
+        curve[i] = k <= 0.01 ? x : ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+      }
+      return curve;
+    }
+
+    function ensureDistortionNode() {
+      if (!audioCtx || distortionNode) return;
+      distortionNode = audioCtx.createWaveShaper();
+      distortionNode.curve = makeDistortionCurve(0);
+      distortionNode.oversample = '4x';
+      try {
+        tabFilter.disconnect(tabMasterGain);
+        tabFilter.disconnect(tabDelay);
+        tabFilter.connect(distortionNode);
+        distortionNode.connect(tabMasterGain);
+        distortionNode.connect(tabDelay);
+      } catch (e) {}
+    }
+
+    function ensureScratchEngine() {
+      initAudioContext();
+      ensureDistortionNode();
+      if (!defaultScratchSampleL) {
+        buildDefaultDjScratchSample(audioCtx.sampleRate);
+      }
+      loadScratchMp3();
+
+      if (scratchNode) return;
+
+      scratchNode = audioCtx.createScriptProcessor(1024, 0, 2);
+      scratchFilterHP = audioCtx.createBiquadFilter();
+      scratchFilterHP.type = 'highpass';
+      scratchFilterHP.frequency.value = 65;
+
+      scratchPresenceEQ = audioCtx.createBiquadFilter();
+      scratchPresenceEQ.type = 'peaking';
+      scratchPresenceEQ.frequency.value = 1850;
+      scratchPresenceEQ.Q.value = 1.2;
+      scratchPresenceEQ.gain.value = 3.5;
+
+      scratchGainNode = audioCtx.createGain();
+      scratchGainNode.gain.value = 0.0;
+
+      scratchNode.onaudioprocess = (e) => {
+        const outL = e.outputBuffer.getChannelData(0);
+        const outR = e.outputBuffer.getChannelData(1);
+
+        if (!isScratching || !scratchBufL || scratchBufLen < 64) {
+          for (let i = 0; i < outL.length; i++) {
+            outL[i] = 0;
+            outR[i] = 0;
+          }
+          scratchRate *= 0.8;
+          return;
+        }
+
+        const len = scratchBufLen;
+        for (let i = 0; i < outL.length; i++) {
+          // Inércia realista de prato de vinil
+          scratchRate += (scratchTargetRate - scratchRate) * 0.035;
+
+          const speed = Math.abs(scratchRate);
+          if (speed < 0.03) {
+            outL[i] = 0;
+            outR[i] = 0;
+            continue;
+          }
+
+          // Avança (ou recua se negativo!) o cabeçote de leitura nos samples reais = PITCH REAL
+          scratchPlayhead += scratchRate;
+          while (scratchPlayhead < 0) scratchPlayhead += len;
+          while (scratchPlayhead >= len) scratchPlayhead -= len;
+
+          const idx0 = Math.floor(scratchPlayhead);
+          const idx1 = (idx0 + 1) % len;
+          const frac = scratchPlayhead - idx0;
+
+          // Interpolação linear limpa (evita aliasing áspero no pitch)
+          const sL = scratchBufL[idx0] + (scratchBufL[idx1] - scratchBufL[idx0]) * frac;
+          const sR = scratchBufR[idx0] + (scratchBufR[idx1] - scratchBufR[idx0]) * frac;
+
+          // Ganho proporcional à velocidade do arrasto (mão parada = silêncio, arrasto rápido = corte nítido)
+          const velGain = Math.min(1.0, speed * 1.35);
+          outL[i] = sL * velGain;
+          outR[i] = sR * velGain;
+        }
+
+        // Decaimento natural caso o usuário segure o vinil parado sem soltar o mouse/dedo
+        scratchTargetRate *= 0.72;
+      };
+
+      scratchNode.connect(scratchFilterHP);
+      scratchFilterHP.connect(scratchPresenceEQ);
+      scratchPresenceEQ.connect(scratchGainNode);
+      scratchGainNode.connect(distortionNode || analyser);
+      if (distortionNode) {
+        // Garante que o scratch saia direto pelo analyser mesmo se tabMasterGain estiver em 0 (captura na mesma aba)
+        scratchGainNode.connect(analyser);
+      }
+    }
+
+    function startDeckScratchSession(deckId) {
+      ensureScratchEngine();
+      isScratching = true;
+      scratchDeck = deckId;
+      scratchRate = 0;
+      scratchTargetRate = 0;
+
+      if (deckId === 'A') {
+        // Tenta usar o trecho REAL da música atual duplicado por cima!
+        const hasReal = captureRealSongScratchBuffer();
+        scratchUsingRealSong = hasReal;
+        if (!hasReal) {
+          scratchBufL = defaultScratchSampleL;
+          scratchBufR = defaultScratchSampleR;
+          scratchBufLen = defaultScratchSampleL.length;
+          scratchPlayhead = 0;
+        }
+      } else {
+        // Vinil 2 (Deck B): usa o sample DJ Battle Record ("Ahh / Fresh") com pitch real
+        scratchUsingRealSong = false;
+        scratchBufL = defaultScratchSampleL;
+        scratchBufR = defaultScratchSampleR;
+        scratchBufLen = defaultScratchSampleL.length;
+        scratchPlayhead = 0;
+      }
+
+      const volScale = deckId === 'A' ? volDeckA : volDeckB;
+      const distBoost = 1 + (deckId === 'A' ? distDeckA : distDeckB) * 0.45;
+      const targetVol = Math.min(1.15, (scratchUsingRealSong ? 0.95 : 0.72) * volScale * distBoost);
+      scratchGainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+      scratchGainNode.gain.setTargetAtTime(targetVol, audioCtx.currentTime, 0.015);
+    }
+
+    function feedScratchMotion(velocityRate) {
+      // Limita o pitch entre -3.4x (reverso rápido) e +3.4x (avanço rápido)
+      const clamped = Math.max(-3.4, Math.min(3.4, velocityRate));
+      scratchTargetRate = clamped;
+    }
+
+    function stopDeckScratchSession() {
+      isScratching = false;
+      scratchTargetRate = 0;
+      scratchRate = 0;
+      if (scratchGainNode && audioCtx) {
+        scratchGainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+        scratchGainNode.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.025);
+      }
+    }
+
+    function applyDeckFxState() {
+      ensureDistortionNode();
+      const activeDist = isTransitioning ? Math.max(distDeckA, distDeckB) : distDeckA;
+      if (distortionNode) {
+        distortionNode.curve = makeDistortionCurve(activeDist);
+      }
+      const activeVol = isTransitioning ? Math.max(volDeckA, volDeckB) : volDeckA;
+      if (!isTransitioning) {
+        setSpotifySdkVolume(activeVol);
+        if (tabMasterGain && (isSimulating || !webDeviceId)) {
+          tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, activeVol), audioCtx ? audioCtx.currentTime : 0, 0.04);
+        }
+      }
+    }
+
+    function getPointerAngleDeg(el, clientX, clientY) {
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      return Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
+    }
+
+    function bindVinylScratch(vinylEl, deckId) {
+      if (!vinylEl) return;
+      vinylEl.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        startDeckScratchSession(deckId);
+        vinylEl.classList.add('scratching');
+        vinylEl.setPointerCapture(e.pointerId);
+        lastScratchAngle = getPointerAngleDeg(vinylEl, e.clientX, e.clientY);
+        lastScratchX = e.clientX;
+      });
+
+      vinylEl.addEventListener('pointermove', (e) => {
+        if (!isScratching || scratchDeck !== deckId) return;
+        const ang = getPointerAngleDeg(vinylEl, e.clientX, e.clientY);
+        let deltaAng = ang - lastScratchAngle;
+        if (deltaAng > 180) deltaAng -= 360;
+        if (deltaAng < -180) deltaAng += 360;
+        lastScratchAngle = ang;
+
+        const dx = e.clientX - lastScratchX;
+        lastScratchX = e.clientX;
+
+        if (deckId === 'A') {
+          vinylAngleA += deltaAng;
+          vinylEl.style.transform = `rotate(${vinylAngleA.toFixed(1)}deg)`;
+        } else {
+          vinylAngleB += deltaAng;
+          vinylEl.style.transform = `rotate(${vinylAngleB.toFixed(1)}deg)`;
+        }
+
+        // Converte o movimento angular/linear em velocidade real de pitch (-3.4x a +3.4x)
+        const pitchVel = (deltaAng * 0.22) + (dx * 0.045);
+        feedScratchMotion(pitchVel);
+      });
+
+      const endScratch = (e) => {
+        if (!isScratching || scratchDeck !== deckId) return;
+        stopDeckScratchSession();
+        vinylEl.classList.remove('scratching');
+        try { vinylEl.releasePointerCapture(e.pointerId); } catch (err) {}
+      };
+
+      vinylEl.addEventListener('pointerup', endScratch);
+      vinylEl.addEventListener('pointercancel', endScratch);
+    }
+
+    function bindScratchPad(padEl, deckId) {
+      if (!padEl) return;
+      padEl.addEventListener('pointerdown', (e) => {
+        startDeckScratchSession(deckId);
+        padEl.classList.add('active-scratch');
+        padEl.setPointerCapture(e.pointerId);
+        lastScratchX = e.clientX;
+        // Pequeno impulso inicial para resposta imediata ao toque
+        feedScratchMotion(1.15);
+      });
+
+      padEl.addEventListener('pointermove', (e) => {
+        if (!isScratching || scratchDeck !== deckId) return;
+        const dx = e.clientX - lastScratchX;
+        lastScratchX = e.clientX;
+        if (deckId === 'A') {
+          vinylAngleA += dx * 1.4;
+          document.getElementById('vinylLeft').style.transform = `rotate(${vinylAngleA.toFixed(1)}deg)`;
+        } else {
+          vinylAngleB += dx * 1.4;
+          document.getElementById('vinylRight').style.transform = `rotate(${vinylAngleB.toFixed(1)}deg)`;
+        }
+        feedScratchMotion(dx * 0.16);
+      });
+
+      const stopPad = (e) => {
+        if (!isScratching || scratchDeck !== deckId) return;
+        stopDeckScratchSession();
+        padEl.classList.remove('active-scratch');
+        try { padEl.releasePointerCapture(e.pointerId); } catch (err) {}
+      };
+
+      padEl.addEventListener('pointerup', stopPad);
+      padEl.addEventListener('pointercancel', stopPad);
+    }
+
+    bindVinylScratch(document.getElementById('vinylLeft'), 'A');
+    bindVinylScratch(document.getElementById('vinylRight'), 'B');
+    bindScratchPad(document.getElementById('scratchPadA'), 'A');
+    bindScratchPad(document.getElementById('scratchPadB'), 'B');
+
+    document.getElementById('volASlider').oninput = (e) => {
+      volDeckA = Number(e.target.value) / 100;
+      document.getElementById('volAVal').textContent = `${e.target.value}%`;
+      applyDeckFxState();
+    };
+    document.getElementById('volBSlider').oninput = (e) => {
+      volDeckB = Number(e.target.value) / 100;
+      document.getElementById('volBVal').textContent = `${e.target.value}%`;
+      applyDeckFxState();
+    };
+    document.getElementById('distASlider').oninput = (e) => {
+      initAudioContext();
+      distDeckA = Number(e.target.value) / 100;
+      document.getElementById('distAVal').textContent = `${e.target.value}%`;
+      applyDeckFxState();
+    };
+    document.getElementById('distBSlider').oninput = (e) => {
+      initAudioContext();
+      distDeckB = Number(e.target.value) / 100;
+      document.getElementById('distBVal').textContent = `${e.target.value}%`;
+      applyDeckFxState();
+    };
+
+    // =========================================================================
+    // 6. ROTAÇÃO CONTÍNUA DOS VINIS + VU METERS
     // =========================================================================
     (function startPlatterAndVuLoop() {
       const vinylLeft = document.getElementById('vinylLeft');
@@ -2823,227 +3295,6 @@
 
       requestAnimationFrame(render);
     })();
-
-
-    // =========================================================================
-    // CONTROLES REAIS: VOLUME, DISTORÇÃO (WAVESHAPER) & SCRATCH NO VINIL
-    // =========================================================================
-    let volDeckA = 1.0;
-    let volDeckB = 1.0;
-    let distDeckA = 0.0;
-    let distDeckB = 0.0;
-    let isScratching = false;
-    let scratchDeck = 'A';
-    let lastScratchAngle = 0;
-    let lastScratchX = 0;
-    let lastScratchTickMs = 0;
-    let vinylAngleA = 0;
-    let vinylAngleB = 0;
-    let lastFrameMs = performance.now();
-
-    let distortionNode = null;
-
-    function makeDistortionCurve(amount01) {
-      const k = amount01 * 140;
-      const nSamples = 44100;
-      const curve = new Float32Array(nSamples);
-      for (let i = 0; i < nSamples; i++) {
-        const x = (i * 2) / nSamples - 1;
-        curve[i] = k <= 0.01 ? x : ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
-      }
-      return curve;
-    }
-
-    function ensureDistortionNode() {
-      if (!audioCtx || distortionNode) return;
-      distortionNode = audioCtx.createWaveShaper();
-      distortionNode.curve = makeDistortionCurve(0);
-      distortionNode.oversample = '4x';
-      try {
-        tabFilter.disconnect(tabMasterGain);
-        tabFilter.disconnect(tabDelay);
-        tabFilter.connect(distortionNode);
-        distortionNode.connect(tabMasterGain);
-        distortionNode.connect(tabDelay);
-      } catch (e) {}
-    }
-
-    function applyDeckFxState() {
-      ensureDistortionNode();
-      const activeDist = isTransitioning ? Math.max(distDeckA, distDeckB) : distDeckA;
-      if (distortionNode) {
-        distortionNode.curve = makeDistortionCurve(activeDist);
-      }
-      const activeVol = isTransitioning ? Math.max(volDeckA, volDeckB) : volDeckA;
-      if (!isTransitioning) {
-        setSpotifySdkVolume(activeVol);
-        if (tabMasterGain && (isSimulating || !webDeviceId)) {
-          tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, activeVol), audioCtx ? audioCtx.currentTime : 0, 0.04);
-        }
-      }
-    }
-
-    function triggerScratchSound(velocityNorm, deckId) {
-      initAudioContext();
-      ensureDistortionNode();
-      const now = audioCtx.currentTime;
-      const absV = Math.min(2.5, Math.abs(velocityNorm));
-      if (absV < 0.04) return;
-
-      const baseFreq = deckId === 'A'
-        ? ((extractedBeatProfile?.kickFreqHz || 56) * 2.2)
-        : (((46 + ((nextIndex * 11 + (playlist[nextIndex]?.bpm || 126)) % 24))) * 2.4);
-
-      const startFreq = Math.max(55, Math.min(950, baseFreq * (velocityNorm > 0 ? 1.45 : 0.65)));
-      const endFreq = Math.max(45, Math.min(1200, baseFreq * (velocityNorm > 0 ? 0.72 : 1.55)));
-
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(startFreq, now);
-      osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.09);
-
-      const distAmount = deckId === 'A' ? distDeckA : distDeckB;
-      const volScale = deckId === 'A' ? volDeckA : volDeckB;
-      const peakGain = Math.min(0.32, (0.08 + absV * 0.16) * volScale * (1 + distAmount * 0.6));
-
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(peakGain, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
-
-      osc.connect(gain);
-      gain.connect(distortionNode || analyser);
-      osc.start(now);
-      osc.stop(now + 0.1);
-    }
-
-    function getPointerAngleDeg(el, clientX, clientY) {
-      const rect = el.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      return Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
-    }
-
-    function bindVinylScratch(vinylEl, deckId) {
-      if (!vinylEl) return;
-      vinylEl.addEventListener('pointerdown', (e) => {
-        e.stopPropagation();
-        initAudioContext();
-        isScratching = true;
-        scratchDeck = deckId;
-        vinylEl.classList.add('scratching');
-        vinylEl.setPointerCapture(e.pointerId);
-        lastScratchAngle = getPointerAngleDeg(vinylEl, e.clientX, e.clientY);
-        lastScratchX = e.clientX;
-        lastScratchTickMs = performance.now();
-      });
-
-      vinylEl.addEventListener('pointermove', (e) => {
-        if (!isScratching || scratchDeck !== deckId) return;
-        const ang = getPointerAngleDeg(vinylEl, e.clientX, e.clientY);
-        let deltaAng = ang - lastScratchAngle;
-        if (deltaAng > 180) deltaAng -= 360;
-        if (deltaAng < -180) deltaAng += 360;
-        lastScratchAngle = ang;
-
-        const dx = e.clientX - lastScratchX;
-        lastScratchX = e.clientX;
-
-        if (deckId === 'A') {
-          vinylAngleA += deltaAng;
-          vinylEl.style.transform = `rotate(${vinylAngleA.toFixed(1)}deg)`;
-        } else {
-          vinylAngleB += deltaAng;
-          vinylEl.style.transform = `rotate(${vinylAngleB.toFixed(1)}deg)`;
-        }
-
-        const nowMs = performance.now();
-        if (nowMs - lastScratchTickMs > 45) {
-          lastScratchTickMs = nowMs;
-          triggerScratchSound((deltaAng / 12) + (dx / 24), deckId);
-        }
-      });
-
-      const endScratch = (e) => {
-        if (!isScratching || scratchDeck !== deckId) return;
-        isScratching = false;
-        vinylEl.classList.remove('scratching');
-        try { vinylEl.releasePointerCapture(e.pointerId); } catch (err) {}
-      };
-
-      vinylEl.addEventListener('pointerup', endScratch);
-      vinylEl.addEventListener('pointercancel', endScratch);
-    }
-
-    function bindScratchPad(padEl, deckId) {
-      if (!padEl) return;
-      padEl.addEventListener('pointerdown', (e) => {
-        initAudioContext();
-        isScratching = true;
-        scratchDeck = deckId;
-        padEl.classList.add('active-scratch');
-        padEl.setPointerCapture(e.pointerId);
-        lastScratchX = e.clientX;
-        lastScratchTickMs = performance.now();
-        triggerScratchSound(0.9, deckId);
-      });
-
-      padEl.addEventListener('pointermove', (e) => {
-        if (!isScratching || scratchDeck !== deckId) return;
-        const dx = e.clientX - lastScratchX;
-        lastScratchX = e.clientX;
-        if (deckId === 'A') {
-          vinylAngleA += dx * 1.4;
-          document.getElementById('vinylLeft').style.transform = `rotate(${vinylAngleA.toFixed(1)}deg)`;
-        } else {
-          vinylAngleB += dx * 1.4;
-          document.getElementById('vinylRight').style.transform = `rotate(${vinylAngleB.toFixed(1)}deg)`;
-        }
-        const nowMs = performance.now();
-        if (nowMs - lastScratchTickMs > 45) {
-          lastScratchTickMs = nowMs;
-          triggerScratchSound(dx / 16, deckId);
-        }
-      });
-
-      const stopPad = (e) => {
-        if (!isScratching || scratchDeck !== deckId) return;
-        isScratching = false;
-        padEl.classList.remove('active-scratch');
-        try { padEl.releasePointerCapture(e.pointerId); } catch (err) {}
-      };
-
-      padEl.addEventListener('pointerup', stopPad);
-      padEl.addEventListener('pointercancel', stopPad);
-    }
-
-    bindVinylScratch(document.getElementById('vinylLeft'), 'A');
-    bindVinylScratch(document.getElementById('vinylRight'), 'B');
-    bindScratchPad(document.getElementById('scratchPadA'), 'A');
-    bindScratchPad(document.getElementById('scratchPadB'), 'B');
-
-    document.getElementById('volASlider').oninput = (e) => {
-      volDeckA = Number(e.target.value) / 100;
-      document.getElementById('volAVal').textContent = `${e.target.value}%`;
-      applyDeckFxState();
-    };
-    document.getElementById('volBSlider').oninput = (e) => {
-      volDeckB = Number(e.target.value) / 100;
-      document.getElementById('volBVal').textContent = `${e.target.value}%`;
-      applyDeckFxState();
-    };
-    document.getElementById('distASlider').oninput = (e) => {
-      initAudioContext();
-      distDeckA = Number(e.target.value) / 100;
-      document.getElementById('distAVal').textContent = `${e.target.value}%`;
-      applyDeckFxState();
-    };
-    document.getElementById('distBSlider').oninput = (e) => {
-      initAudioContext();
-      distDeckB = Number(e.target.value) / 100;
-      document.getElementById('distBVal').textContent = `${e.target.value}%`;
-      applyDeckFxState();
-    };
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
