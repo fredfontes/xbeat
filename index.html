@@ -320,6 +320,8 @@
       font-size: 2.25rem;
       line-height: 0.85;
       margin: 0 1px;
+      display: inline-block;
+      transform: skewX(-10deg);
       background: linear-gradient(135deg, var(--cyan) 15%, var(--acid) 85%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
@@ -915,7 +917,7 @@
       border: 1px solid #E2E8F0;
       border-radius: 3px;
       transform: translateX(-50%);
-      transition: left 0.4s ease;
+      transition: left 0.12s linear;
       box-shadow: 0 2px 8px rgba(0,0,0,0.8);
     }
 
@@ -1006,7 +1008,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <div class="logo">x<span class="logo-b">B</span>eat</div>
-        <span class="version-tag mono">v1.7</span>
+        <span class="version-tag mono">v1.8</span>
       </div>
       <p class="modal-subtitle">
         Conecte sua chave de desenvolvedor do Spotify para ligar a cabine Auto-DJ neste navegador.
@@ -1057,7 +1059,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <div class="logo">x<span class="logo-b">B</span>eat</div>
-        <span class="version-tag mono">v1.7</span>
+        <span class="version-tag mono">v1.8</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1545,7 +1547,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.7 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.8 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -1598,7 +1600,7 @@
     }
 
     // =========================================================================
-    // 3. MOTOR WEB AUDIO API (TRUE CROSSFADE + DETECTOR DE FADE-OUT NATURAL)
+    // 3. MOTOR WEB AUDIO API (TRUE OVERLAPPING CROSSFADE + SDK VOLUME FADES)
     // =========================================================================
     let audioCtx = null;
     let tabSource = null;
@@ -1616,6 +1618,7 @@
     let ringFilledSamples = 0;
     let ringSampleRate = 44100;
     let recorderNode = null;
+    let isRecordingRing = true;
 
     let trackAvgRms = 0;
     let rmsSampleCount = 0;
@@ -1623,6 +1626,7 @@
 
     let isSimulating = false;
     let simOscInterval = null;
+    let activeFadeInterval = null;
 
     let playlist = [];
     let currentIndex = 0;
@@ -1648,6 +1652,13 @@
         sumSq += norm * norm;
       }
       return Math.sqrt(sumSq / timeDomainData.length);
+    }
+
+    function setSpotifySdkVolume(vol) {
+      const clamped = Math.max(0.0, Math.min(1.0, vol));
+      if (spotifyPlayer) {
+        spotifyPlayer.setVolume(clamped).catch(() => {});
+      }
     }
 
     function initAudioContext() {
@@ -1679,6 +1690,7 @@
 
         recorderNode = audioCtx.createScriptProcessor(4096, 2, 2);
         recorderNode.onaudioprocess = (e) => {
+          if (!isRecordingRing) return;
           const inL = e.inputBuffer.getChannelData(0);
           const inR = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : inL;
           const len = ringBufferL.length;
@@ -1723,7 +1735,11 @@
           recorderNode.connect(audioCtx.destination);
           recorderNode.connectedToDest = true;
         }
+        // Conecta ao analyser sem duplicar o áudio seco caso o Spotify SDK já esteja tocando na mesma aba
         tabSource.connect(tabFilter);
+        if (webDeviceId) {
+          tabMasterGain.gain.value = 0.0;
+        }
 
         isSimulating = false;
         const btn = document.getElementById('btnCapture');
@@ -1738,10 +1754,10 @@
     };
 
     function createOutgoingTailSource(bpmFrom) {
+      if (ringFilledSamples < ringSampleRate * 0.5) return null;
       const beatSec = 60 / (bpmFrom || 124);
       const targetSec = Math.max(2.0, Math.min(6.0, beatSec * 8));
-      const available = Math.max(1, ringFilledSamples);
-      const totalSamples = Math.min(available, Math.floor(ringSampleRate * targetSec));
+      const totalSamples = Math.min(ringFilledSamples, Math.floor(ringSampleRate * targetSec));
 
       const tailBuffer = audioCtx.createBuffer(2, totalSamples, ringSampleRate);
       const outL = tailBuffer.getChannelData(0);
@@ -1767,8 +1783,19 @@
       return src;
     }
 
-    function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = 10, reason = 'AUTO') {
+    // =========================================================================
+    // TRUE OVERLAPPING CROSSFADE (12 SEGUNDOS):
+    // 0.0s -> 4.8s : Faixa 1 continua tocando e faz FADE-OUT real (100% -> 10%)
+    //                enquanto o Cross/Bridge (Riser + Pad + Kick/Hat BPM ramp) cresce por cima
+    // 4.5s         : Congela a cauda da Faixa 1 em Echo/Low-Pass (se capturada) + Impacto DJ
+    //                e dispara a Faixa 2 em volume 0% (silencioso)
+    // 5.0s -> 11.5s: Faixa 2 faz FADE-IN suave (0% -> 100%) CRUZANDO por cima da
+    //                cauda em fade-out da Faixa 1 e do Downlifter/Groove Bridge!
+    // =========================================================================
+    function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = 12, reason = 'AUTO') {
       initAudioContext();
+      if (activeFadeInterval) clearInterval(activeFadeInterval);
+
       const now = audioCtx.currentTime;
       const diff = Math.abs(bpmTo - bpmFrom);
       const mode = diff > 16 ? 'ECHO WASH CROSSFADE' : 'GROOVE BRIDGE CROSSFADE';
@@ -1780,109 +1807,236 @@
 
       document.getElementById('vinylRight').classList.add('spinning');
       document.getElementById('tonearmRight').classList.add('engaged');
-      document.getElementById('crossfaderThumb').style.left = '50%';
 
-      const outgoingSrc = createOutgoingTailSource(bpmFrom);
-      const outgoingFilter = audioCtx.createBiquadFilter();
-      outgoingFilter.type = 'lowpass';
-      outgoingFilter.frequency.setValueAtTime(18000, now);
-      outgoingFilter.frequency.exponentialRampToValueAtTime(260, now + durationSec);
+      // Congela a gravação do ring buffer para preservar a Faixa 1 limpa (sem a Faixa 2 ou FX)
+      isRecordingRing = false;
+      const capturedTailSrc = createOutgoingTailSource(bpmFrom);
 
-      const outgoingDelay = audioCtx.createDelay(2.0);
-      outgoingDelay.delayTime.setValueAtTime((60 / bpmFrom) * 0.75, now);
-      const outgoingDelayGain = audioCtx.createGain();
-      outgoingDelayGain.gain.setValueAtTime(0.06, now);
-      outgoingDelayGain.gain.linearRampToValueAtTime(0.42, now + durationSec * 0.5);
-      outgoingDelayGain.gain.linearRampToValueAtTime(0.0, now + durationSec);
+      const switchPointSec = durationSec * 0.42; // ~5.0s: ponto exato do cruzamento
+      let switchedToTrack2 = false;
 
-      const outgoingGain = audioCtx.createGain();
-      outgoingGain.gain.setValueAtTime(1.0, now);
-      outgoingGain.gain.linearRampToValueAtTime(0.55, now + durationSec * 0.45);
-      outgoingGain.gain.linearRampToValueAtTime(0.0001, now + durationSec);
+      // -----------------------------------------------------------------------
+      // 1) CAUDA EM ECHO + LOW-PASS DA FAIXA 1 (cruza por baixo da Faixa 2!)
+      // -----------------------------------------------------------------------
+      if (capturedTailSrc) {
+        const tailFilter = audioCtx.createBiquadFilter();
+        tailFilter.type = 'lowpass';
+        tailFilter.frequency.setValueAtTime(14000, now + switchPointSec - 0.8);
+        tailFilter.frequency.exponentialRampToValueAtTime(240, now + durationSec - 0.5);
 
-      outgoingSrc.connect(outgoingFilter);
-      outgoingFilter.connect(outgoingGain);
-      outgoingFilter.connect(outgoingDelay);
-      outgoingDelay.connect(outgoingDelayGain);
-      outgoingDelayGain.connect(outgoingDelay);
-      outgoingDelayGain.connect(outgoingGain);
-      outgoingGain.connect(analyser);
+        const tailDelay = audioCtx.createDelay(2.0);
+        tailDelay.delayTime.setValueAtTime((60 / bpmFrom) * 0.75, now);
+        const tailDelayGain = audioCtx.createGain();
+        tailDelayGain.gain.setValueAtTime(0.45, now + switchPointSec - 0.5);
+        tailDelayGain.gain.linearRampToValueAtTime(0.0, now + durationSec);
 
-      outgoingSrc.start(now);
-      outgoingSrc.stop(now + durationSec + 0.1);
+        const tailGain = audioCtx.createGain();
+        // Entra suavemente quando a Faixa 1 real está descendo, e faz fade-out longo cruzando com a Faixa 2!
+        tailGain.gain.setValueAtTime(0.0001, now);
+        tailGain.gain.setValueAtTime(0.0001, now + switchPointSec - 1.2);
+        tailGain.gain.linearRampToValueAtTime(0.75, now + switchPointSec);
+        tailGain.gain.linearRampToValueAtTime(0.35, now + switchPointSec + 2.8);
+        tailGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec - 0.2);
 
-      tabFilter.frequency.cancelScheduledValues(now);
-      tabFilter.frequency.setValueAtTime(520, now);
-      tabFilter.frequency.exponentialRampToValueAtTime(20000, now + durationSec * 0.85);
+        capturedTailSrc.connect(tailFilter);
+        tailFilter.connect(tailGain);
+        tailFilter.connect(tailDelay);
+        tailDelay.connect(tailDelayGain);
+        tailDelayGain.connect(tailDelay);
+        tailDelayGain.connect(tailGain);
+        tailGain.connect(analyser);
 
-      tabMasterGain.gain.cancelScheduledValues(now);
-      tabMasterGain.gain.setValueAtTime(0.001, now);
-      tabMasterGain.gain.linearRampToValueAtTime(0.45, now + durationSec * 0.45);
-      tabMasterGain.gain.linearRampToValueAtTime(1.0, now + durationSec);
+        capturedTailSrc.start(now + Math.max(0, switchPointSec - 1.2));
+        capturedTailSrc.stop(now + durationSec + 0.1);
+      }
 
-      advanceToNextTrack();
+      // -----------------------------------------------------------------------
+      // 2) CURVA REAL DE FADE-OUT (FAIXA 1) -> TROCA -> FADE-IN (FAIXA 2)
+      //    Atua diretamente no Spotify Web Playback SDK E no Gain da Web Audio!
+      // -----------------------------------------------------------------------
+      const startMs = performance.now();
+      const totalMs = durationSec * 1000;
+      const switchMs = switchPointSec * 1000;
+      const fadeInStartMs = switchMs + 450; // Compensa ~450ms de buffer do Spotify API
 
+      activeFadeInterval = setInterval(() => {
+        const elapsedMs = performance.now() - startMs;
+        const globalProgress = Math.min(1, elapsedMs / totalMs);
+
+        // Move o crossfader visual suavemente da esquerda (14%) para a direita (86%)
+        const thumbPos = 14 + globalProgress * 72;
+        document.getElementById('crossfaderThumb').style.left = `${thumbPos.toFixed(1)}%`;
+
+        if (elapsedMs < switchMs) {
+          // FASE 1: FADE-OUT REAL DA FAIXA 1 (1.0 -> 0.04 em curva suave)
+          const pOut = elapsedMs / switchMs;
+          const volOut = Math.max(0.03, Math.cos(pOut * Math.PI * 0.48));
+          setSpotifySdkVolume(volOut);
+          if (isSimulating || !webDeviceId) {
+            tabMasterGain.gain.setTargetAtTime(volOut, audioCtx.currentTime, 0.05);
+          }
+        } else if (!switchedToTrack2) {
+          // PONTO DE CRUZAMENTO: Faixa 2 começa em volume ~0 por baixo do Cross/Echo!
+          switchedToTrack2 = true;
+          setSpotifySdkVolume(0.02);
+          if (isSimulating || !webDeviceId) {
+            tabMasterGain.gain.setTargetAtTime(0.02, audioCtx.currentTime, 0.04);
+            tabFilter.frequency.setValueAtTime(550, audioCtx.currentTime);
+            tabFilter.frequency.exponentialRampToValueAtTime(20000, audioCtx.currentTime + (durationSec - switchPointSec));
+          }
+          advanceToNextTrack();
+        } else if (elapsedMs >= fadeInStartMs) {
+          // FASE 2: FADE-IN REAL DA FAIXA 2 (0.02 -> 1.0 cruzando com a cauda e o Cross FX!)
+          const pIn = Math.min(1, (elapsedMs - fadeInStartMs) / (totalMs - fadeInStartMs));
+          const volIn = 0.02 + Math.sin(pIn * Math.PI * 0.5) * 0.98;
+          setSpotifySdkVolume(volIn);
+          if (isSimulating || !webDeviceId) {
+            tabMasterGain.gain.setTargetAtTime(volIn, audioCtx.currentTime, 0.05);
+          }
+        }
+      }, 75);
+
+      // -----------------------------------------------------------------------
+      // 3) EFEITO CROSS / DJ BRIDGE POR CIMA DAS DUAS FAIXAS:
+      //    - Riser crescendo até o cruzamento + Downlifter lavando na entrada da Faixa 2
+      //    - Synth Pad quente cobrindo o ponto de crossover
+      //    - Kick + Hi-Hat em rampa de BPM (bpmFrom -> bpmTo)
+      // -----------------------------------------------------------------------
       const bufferSize = audioCtx.sampleRate * durationSec;
       const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const output = noiseBuffer.getChannelData(0);
       for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
 
-      const whiteNoise = audioCtx.createBufferSource();
-      whiteNoise.buffer = noiseBuffer;
+      // 3a. Riser + Downlifter (Filter Sweep)
+      const sweepSrc = audioCtx.createBufferSource();
+      sweepSrc.buffer = noiseBuffer;
 
-      const riserFilter = audioCtx.createBiquadFilter();
-      riserFilter.type = 'bandpass';
-      riserFilter.Q.value = 3.5;
-      riserFilter.frequency.setValueAtTime(220, now);
-      riserFilter.frequency.exponentialRampToValueAtTime(4200, now + durationSec * 0.85);
+      const sweepFilter = audioCtx.createBiquadFilter();
+      sweepFilter.type = 'bandpass';
+      sweepFilter.Q.value = 3.2;
+      sweepFilter.frequency.setValueAtTime(180, now);
+      sweepFilter.frequency.exponentialRampToValueAtTime(4800, now + switchPointSec);
+      sweepFilter.frequency.exponentialRampToValueAtTime(260, now + durationSec);
 
-      const riserGain = audioCtx.createGain();
-      riserGain.gain.setValueAtTime(0.001, now);
-      riserGain.gain.linearRampToValueAtTime(0.18, now + durationSec * 0.55);
-      riserGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+      const sweepGain = audioCtx.createGain();
+      sweepGain.gain.setValueAtTime(0.001, now);
+      sweepGain.gain.linearRampToValueAtTime(0.26, now + switchPointSec);
+      sweepGain.gain.linearRampToValueAtTime(0.14, now + switchPointSec + 2.2);
+      sweepGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
-      whiteNoise.connect(riserFilter);
-      riserFilter.connect(riserGain);
-      riserGain.connect(analyser);
-      whiteNoise.start(now);
+      sweepSrc.connect(sweepFilter);
+      sweepFilter.connect(sweepGain);
+      sweepGain.connect(analyser);
+      sweepSrc.start(now);
 
-      if (diff <= 16) {
+      // 3b. Warm Ambient Cross Pad (costura harmônica no centro do crossfade)
+      const padOsc1 = audioCtx.createOscillator();
+      const padOsc2 = audioCtx.createOscillator();
+      const padFilter = audioCtx.createBiquadFilter();
+      const padGain = audioCtx.createGain();
+
+      padOsc1.type = 'sawtooth';
+      padOsc2.type = 'triangle';
+      padOsc1.frequency.setValueAtTime(110, now);
+      padOsc2.frequency.setValueAtTime(164.81, now); // Quinta justa quente
+
+      padFilter.type = 'lowpass';
+      padFilter.frequency.setValueAtTime(280, now);
+      padFilter.frequency.exponentialRampToValueAtTime(1600, now + switchPointSec);
+      padFilter.frequency.exponentialRampToValueAtTime(220, now + durationSec);
+
+      padGain.gain.setValueAtTime(0.001, now);
+      padGain.gain.linearRampToValueAtTime(0.11, now + switchPointSec);
+      padGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+      padOsc1.connect(padFilter);
+      padOsc2.connect(padFilter);
+      padFilter.connect(padGain);
+      padGain.connect(analyser);
+      padOsc1.start(now);
+      padOsc2.start(now);
+      padOsc1.stop(now + durationSec + 0.05);
+      padOsc2.stop(now + durationSec + 0.05);
+
+      // 3c. Sub-Bass Impact exato no ponto de entrada da Faixa 2
+      const impOsc = audioCtx.createOscillator();
+      const impGain = audioCtx.createGain();
+      impOsc.type = 'sine';
+      impOsc.frequency.setValueAtTime(110, now + switchPointSec);
+      impOsc.frequency.exponentialRampToValueAtTime(36, now + switchPointSec + 0.9);
+      impGain.gain.setValueAtTime(0.0001, now);
+      impGain.gain.setValueAtTime(0.45, now + switchPointSec);
+      impGain.gain.exponentialRampToValueAtTime(0.0001, now + switchPointSec + 1.1);
+      impOsc.connect(impGain);
+      impGain.connect(analyser);
+      impOsc.start(now + switchPointSec);
+      impOsc.stop(now + switchPointSec + 1.15);
+
+      // 3d. Groove Bridge (Kick + Hi-Hat em rampa suave de BPM)
+      if (diff <= 18) {
         let t = now;
         const endTime = now + durationSec;
+        let beatIdx = 0;
         while (t < endTime) {
           const progress = (t - now) / durationSec;
           const currentBpm = bpmFrom + (bpmTo - bpmFrom) * progress;
           const stepSec = 60 / currentBpm;
 
+          // Kick
           const osc = audioCtx.createOscillator();
           const kGain = audioCtx.createGain();
           osc.type = 'sine';
-          osc.frequency.setValueAtTime(128, t);
-          osc.frequency.exponentialRampToValueAtTime(42, t + 0.13);
+          osc.frequency.setValueAtTime(132, t);
+          osc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
 
-          const envVol = Math.sin(progress * Math.PI) * 0.42;
-          kGain.gain.setValueAtTime(envVol, t);
-          kGain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+          const envVol = Math.sin(progress * Math.PI) * 0.48;
+          kGain.gain.setValueAtTime(Math.max(0.001, envVol), t);
+          kGain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
 
           osc.connect(kGain);
           kGain.connect(analyser);
           osc.start(t);
-          osc.stop(t + 0.25);
+          osc.stop(t + 0.26);
+
+          // Off-beat Hi-Hat (dá o balanço de pista no meio do cross)
+          const hatTime = t + stepSec * 0.5;
+          if (hatTime < endTime) {
+            const hatSrc = audioCtx.createBufferSource();
+            hatSrc.buffer = noiseBuffer;
+            const hatFilter = audioCtx.createBiquadFilter();
+            hatFilter.type = 'highpass';
+            hatFilter.frequency.value = 7500;
+            const hatGain = audioCtx.createGain();
+            const hatVol = Math.sin(progress * Math.PI) * 0.12;
+            hatGain.gain.setValueAtTime(Math.max(0.001, hatVol), hatTime);
+            hatGain.gain.exponentialRampToValueAtTime(0.0001, hatTime + 0.07);
+            hatSrc.connect(hatFilter);
+            hatFilter.connect(hatGain);
+            hatGain.connect(analyser);
+            hatSrc.start(hatTime, 0, 0.08);
+          }
 
           t += stepSec;
+          beatIdx++;
         }
       }
 
+      // Finaliza a transição limpa
       setTimeout(() => {
-        document.getElementById('crossfaderThumb').style.left = '86%';
-      }, durationSec * 550);
-
-      setTimeout(() => {
+        if (activeFadeInterval) {
+          clearInterval(activeFadeInterval);
+          activeFadeInterval = null;
+        }
+        setSpotifySdkVolume(1.0);
         const dropTime = audioCtx.currentTime;
         tabFilter.frequency.cancelScheduledValues(dropTime);
         tabFilter.frequency.setValueAtTime(20000, dropTime);
         tabDelayGain.gain.setValueAtTime(0.0, dropTime);
-        tabMasterGain.gain.setValueAtTime(1.0, dropTime);
+        if (isSimulating || !webDeviceId) {
+          tabMasterGain.gain.setValueAtTime(1.0, dropTime);
+        }
+
+        isRecordingRing = true;
         isTransitioning = false;
 
         document.getElementById('vinylRight').classList.remove('spinning');
@@ -1891,7 +2045,7 @@
 
         dspPill.className = 'pill active-cyan';
         document.getElementById('dspState').textContent = 'DSP: TRUE CROSSFADE LIVE';
-      }, durationSec * 1000);
+      }, durationSec * 1000 + 150);
     }
 
     // =========================================================================
@@ -2050,9 +2204,9 @@
         const sign = diff >= 0 ? '+' : '';
         document.getElementById('nextDeltaLabel').textContent = `DELTA: ${sign}${diff} BPM`;
 
-        const strategy = Math.abs(diff) > 16
+        const strategy = Math.abs(diff) > 18
           ? `AUTO-MATCH (${sign}${diff} BPM) • ECHO WASH + AMBIENT`
-          : `AUTO-MATCH (${sign}${diff} BPM) • KICK LOOP + RISER`;
+          : `AUTO-MATCH (${sign}${diff} BPM) • KICK/HAT + RISER`;
         document.getElementById('transitionPlan').textContent = strategy;
       }
     }
@@ -2144,6 +2298,7 @@
       document.getElementById('tonearmLeft').classList.toggle('engaged', isPlaying);
 
       if (isPlaying) {
+        setSpotifySdkVolume(1.0);
         playCurrentTrackOnSpotify();
         if (!loopTimer) {
           loopTimer = setInterval(() => {
@@ -2173,14 +2328,14 @@
                 trackAvgRms = trackAvgRms === 0 ? rms : (trackAvgRms * (1 - alpha) + rms * alpha);
               }
 
-              if (remaining <= 45 && remaining > 12 && trackAvgRms > 0.035) {
+              if (remaining <= 45 && remaining > 14 && trackAvgRms > 0.035) {
                 document.getElementById('sourceLeftLabel').textContent = 'OUTRO SCAN: ATIVO';
                 if (rms < trackAvgRms * 0.48) {
                   fadeOutHoldTicks++;
                   if (fadeOutHoldTicks >= 6) {
                     isTransitioning = true;
                     document.getElementById('sourceLeftLabel').textContent = 'FADE-OUT DETECTADO!';
-                    triggerTransitionBridge(curr.bpm, next.bpm, 10, 'FADE-OUT');
+                    triggerTransitionBridge(curr.bpm, next.bpm, 12, 'FADE-OUT');
                     return;
                   }
                 } else {
@@ -2189,9 +2344,10 @@
               }
             }
 
-            if (!isTransitioning && remaining <= 12) {
+            // Gatilho automático 14s antes do fim (para dar tempo do fade-out + cross + fade-in!)
+            if (!isTransitioning && remaining <= 14) {
               isTransitioning = true;
-              triggerTransitionBridge(curr.bpm, next.bpm, 10, 'AUTO');
+              triggerTransitionBridge(curr.bpm, next.bpm, 12, 'AUTO');
             }
           }, 250);
         }
@@ -2209,7 +2365,7 @@
       isTransitioning = true;
       const curr = playlist[currentIndex];
       const next = playlist[nextIndex];
-      triggerTransitionBridge(curr.bpm, next.bpm, 10, 'MANUAL');
+      triggerTransitionBridge(curr.bpm, next.bpm, 12, 'MANUAL');
     };
 
     function formatTime(sec) {
@@ -2220,8 +2376,6 @@
 
     // =========================================================================
     // 5. ESPECTROGRAMA (VISUALIZER) + VU METERS SEMPRE ATIVOS
-    //    Usa FFT real quando há captura de áudio; sincroniza ao BPM quando
-    //    tocando direto no Spotify SDK sem captura de aba.
     // =========================================================================
     (function startSpectrumLoop() {
       const canvas = document.getElementById('visualizer');
@@ -2235,7 +2389,6 @@
       function render(ts) {
         requestAnimationFrame(render);
 
-        // Fundo e grade sutil de cabine DJ
         ctx.fillStyle = '#0D1014';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -2248,14 +2401,12 @@
           ctx.stroke();
         }
 
-        // Linha divisória central
         ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
         ctx.beginPath();
         ctx.moveTo(canvas.width / 2, 0);
         ctx.lineTo(canvas.width / 2, canvas.height);
         ctx.stroke();
 
-        // Verifica se há áudio real entrando no AnalyserNode
         let hasLiveAudio = false;
         if (analyser && freqData) {
           analyser.getByteFrequencyData(freqData);
@@ -2281,7 +2432,6 @@
             const binIdx = Math.min(freqData.length - 1, Math.floor((i / barCount) * (freqData.length * 0.85)));
             target = (freqData[binIdx] / 255) * (canvas.height - 10);
           } else if (isPlaying) {
-            // Modo BPM-Sync: pulsa no tempo exato da música tocando no Spotify
             const norm = i / barCount;
             const bassShape = Math.exp(-Math.pow((norm - 0.14) / 0.14, 2));
             const midShape = Math.exp(-Math.pow((norm - 0.50) / 0.22, 2));
@@ -2299,7 +2449,6 @@
             const boost = isTransitioning ? 1.18 : 1.0;
             target = Math.min(canvas.height - 10, level * jitter * boost * (canvas.height - 10));
           } else {
-            // Standby suave (respiração neon sutil)
             target = 3 + 3.5 * (0.5 + 0.5 * Math.sin(tSec * 2.2 + i * 0.22));
           }
 
@@ -2324,14 +2473,12 @@
           ctx.fillStyle = color;
           ctx.fillRect(x, canvas.height - h, bw, h);
 
-          // Peak cap luminoso no topo de cada barra
           if (isPlaying || hasLiveAudio) {
             ctx.fillStyle = '#FFFFFF';
             ctx.fillRect(x, Math.max(2, canvas.height - peakCaps[i] - 3), bw, 2);
           }
         }
 
-        // Atualiza VU Meters esquerdo e direito
         const avg = energySum / barCount;
         const litCount = (isPlaying || hasLiveAudio)
           ? Math.min(16, Math.max(1, Math.round((avg / 145) * 16)))
