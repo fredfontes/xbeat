@@ -1681,7 +1681,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.43</span>
+        <span class="version-tag mono">v1.44</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1753,7 +1753,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.43</span>
+        <span class="version-tag mono">v1.44</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -2425,19 +2425,26 @@
       if (!token) return;
       const select = document.getElementById('myPlaylistsSelect');
       try {
-        const res = await fetch('https://api.spotify.com/v1/me/playlists?limit=50', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (res.status === 401) {
-          localStorage.removeItem('xbeat_token');
-          openSetupModal('Sessão expirada. Clique em "Ligar setup" para reconectar.');
-          return;
+        const allItems = [];
+        let nextUrl = 'https://api.spotify.com/v1/me/playlists?limit=50';
+        let pages = 0;
+        while (nextUrl && pages < 10) {
+          const res = await fetch(nextUrl, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (res.status === 401) {
+            localStorage.removeItem('xbeat_token');
+            openSetupModal('Sessão expirada. Clique em "Ligar setup" para reconectar.');
+            return;
+          }
+          if (!res.ok) break;
+          const data = await res.json();
+          if (Array.isArray(data.items)) allItems.push(...data.items);
+          nextUrl = data.next || null;
+          pages++;
         }
-        if (!res.ok) return;
-        const data = await res.json();
-        const items = data.items || [];
-        select.innerHTML = `<option value="">-- Suas Playlists (${items.length} encontradas) --</option>` +
-          items.map(pl => `<option value="${pl.id}">${pl.name} (${pl.tracks?.total ?? pl.items?.total ?? '?'} faixas)</option>`).join('');
+        select.innerHTML = `<option value="">-- Suas Playlists (${allItems.length} encontradas) --</option>` +
+          allItems.map(pl => `<option value="${pl.id}">${pl.name} (${pl.tracks?.total ?? pl.items?.total ?? '?'} faixas)</option>`).join('');
       } catch (e) {}
     }
 
@@ -3164,22 +3171,39 @@
       return m ? parseInt(m[1], 10) : null;
     }
 
-    async function searchFreesound(category, targetBpm, tolerance) {
+    function camelotToMusicalKey(code) {
+      const p = parseCamelot(code);
+      if (!p) return '';
+      const table = p.letter === 'A' ? CAMELOT_MINOR : CAMELOT_MAJOR;
+      const pc = table.indexOf(`${p.num}${p.letter}`);
+      if (pc < 0) return '';
+      const names = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+      return `${names[pc]} ${p.letter === 'A' ? 'minor' : 'major'}`;
+    }
+
+    function searchFreesoundKey(category, query, targetBpm, tolerance, minDur, maxDur) {
+      return `${category}:${query}:${targetBpm ? `${Math.round(targetBpm)}±${tolerance}` : 'any'}:${minDur}-${maxDur}`;
+    }
+
+    async function searchFreesound(category, targetBpm, tolerance, opts = {}) {
       const cfg = FREESOUND_CATEGORIES[category];
       if (!cfg || !FREESOUND_API_KEY) return [];
-      const bpmKey = cfg.useBpm ? `${Math.round(targetBpm)}±${tolerance}` : 'any';
-      const cacheKey = `${category}:${bpmKey}`;
+      const query = opts.query || cfg.query;
+      const minDur = typeof opts.minDur === 'number' ? opts.minDur : cfg.minDur;
+      const maxDur = typeof opts.maxDur === 'number' ? opts.maxDur : cfg.maxDur;
+      const cacheKey = searchFreesoundKey(category, query, cfg.useBpm ? targetBpm : null, tolerance, minDur, maxDur);
       if (freesoundMetaCache.has(cacheKey)) return freesoundMetaCache.get(cacheKey);
 
-      const filters = [`duration:[${cfg.minDur} TO ${cfg.maxDur}]`];
+      const filters = [`duration:[${minDur} TO ${maxDur}]`];
       if (cfg.filter) filters.push(cfg.filter);
+      if (opts.extraFilter) filters.push(opts.extraFilter);
       if (cfg.useBpm) {
         const lo = Math.max(40, Math.round(targetBpm - tolerance));
         const hi = Math.round(targetBpm + tolerance);
         filters.push(`bpm:[${lo} TO ${hi}]`);
       }
       const params = new URLSearchParams({
-        query: cfg.query,
+        query,
         filter: filters.join(' '),
         fields: 'id,name,duration,previews,bpm,license,username',
         page_size: '15',
@@ -3219,12 +3243,16 @@
       return freesoundBufferCache.get(url);
     }
 
-    // Escolhe 1 sample (determinístico por seed) e devolve { buffer, bpm, meta }
-    async function pickFreesoundSample(category, targetBpm, seed) {
+    // Escolhe 1 sample (determinístico por seed) guiado pelas regras da transição, com fallback para busca padrão
+    async function pickFreesoundSample(category, targetBpm, seed, opts = {}) {
       if (!audioCtx) return null;
       const cfg = FREESOUND_CATEGORIES[category];
-      let list = await searchFreesound(category, targetBpm, 3);
-      if (cfg.useBpm && list.length === 0) list = await searchFreesound(category, targetBpm, 8);
+      let list = await searchFreesound(category, targetBpm, 3, opts);
+      if (cfg.useBpm && list.length === 0) list = await searchFreesound(category, targetBpm, 8, opts);
+      if (list.length === 0 && (opts.query || opts.extraFilter)) {
+        // Fallback para a query genérica da categoria se a busca específica por estilo/tom não retornar resultados
+        list = await searchFreesound(category, targetBpm, 6, {});
+      }
       if (list.length === 0) return null;
       const meta = list[Math.abs(seed) % list.length];
       const buffer = await loadFreesoundBuffer(meta.url);
@@ -3232,27 +3260,51 @@
       return { buffer, bpm: meta.bpm || targetBpm, meta };
     }
 
-    // Pré-carrega os samples da PRÓXIMA transição (chamado ao atualizar os decks)
-    function prepareTransitionSamples(bpmFrom, bpmTo) {
+    // Pré-carrega os samples da PRÓXIMA transição guiados pelas regras A -> B (BPM, Camelot, Energia, Vocal, Preset FADE/RISE)
+    function prepareTransitionSamples(bpmFrom, bpmTo, currTrack = null, nextTrack = null) {
       if (!audioCtx || !FREESOUND_API_KEY) return null;
-      const from = Math.round(bpmFrom || 124);
-      const to = Math.round(bpmTo || 124);
+      const cTrack = currTrack || playlist[currentIndex] || { bpm: bpmFrom };
+      const nTrack = nextTrack || playlist[nextIndex] || { bpm: bpmTo };
+      const plan = computeTransitionPlan(cTrack, nTrack);
+
+      const from = Math.round(bpmFrom || cTrack.bpm || 124);
+      const to = Math.round(bpmTo || nTrack.bpm || 124);
       const mid = Math.round((from + to) / 2);
-      const key = `${from}-${to}`;
+      const avgEnergy = ((cTrack.energy ?? 0.65) + (nTrack.energy ?? 0.65)) / 2;
+      const totalSec = plan.timing?.totalSec || 12;
+      const keyHint = camelotToMusicalKey(nTrack.camelot);
+      const isRise = plan.preset === 'RISE';
+
+      const key = `${from}-${to}-${plan.preset}-${plan.ruleCode}-${plan.vocalClashRisk ? 'v' : 'i'}-${nTrack.camelot || ''}`;
       if (preparedTransition && preparedTransition.key === key) return preparedTransition;
+
+      // Queries personalizadas conforme as regras da transição atual A -> B
+      const drumQuery = plan.vocalClashRisk
+        ? 'percussion drum loop'
+        : (plan.ruleCode === 'ECHO_BRIDGE_NEUTRAL'
+          ? 'minimal percussion loop'
+          : (avgEnergy >= 0.72 ? 'techno house drum loop' : (avgEnergy < 0.50 ? 'minimal drum loop' : 'drum loop')));
+
+      const grooveQuery = keyHint ? `bass groove loop ${keyHint}` : 'bass groove loop';
+      const riserQuery = isRise
+        ? 'riser buildup sweep transition'
+        : (plan.ruleCode === 'ECHO_BRIDGE_NEUTRAL' ? 'dj sweep echo transition' : 'whoosh fade sweep transition');
+      const riserMaxDur = Math.max(3, Math.min(12, Math.ceil(totalSec * (isRise ? 0.8 : 0.6))));
+      const impactQuery = isRise ? 'impact drop boom dj' : 'soft sub impact transition';
+
       const seed = from * 31 + to * 17 + currentIndex;
       const entry = { key, samples: null };
       entry.promise = Promise.all([
-        pickFreesoundSample('drums', from, seed),
-        pickFreesoundSample('drums', mid, seed + 1),
-        pickFreesoundSample('drums', to, seed + 2),
-        pickFreesoundSample('groove', mid, seed + 3),
-        pickFreesoundSample('riser', mid, seed + 4),
-        pickFreesoundSample('impact', mid, seed + 5)
+        pickFreesoundSample('drums', from, seed, { query: drumQuery }),
+        pickFreesoundSample('drums', mid, seed + 1, { query: drumQuery }),
+        pickFreesoundSample('drums', to, seed + 2, { query: drumQuery }),
+        pickFreesoundSample('groove', mid, seed + 3, { query: grooveQuery }),
+        pickFreesoundSample('riser', mid, seed + 4, { query: riserQuery, minDur: 1, maxDur: riserMaxDur }),
+        pickFreesoundSample('impact', mid, seed + 5, { query: impactQuery, minDur: 0.4, maxDur: 4 })
       ]).then(([drumsA, drumsMid, drumsB, groove, riser, impact]) => {
         entry.samples = { drumsA, drumsMid, drumsB, groove, riser, impact };
         const ok = Object.values(entry.samples).filter(Boolean).length;
-        console.info(`[xBeat] Freesound pronto para ${key} BPM (${ok}/6 samples)`, entry.samples);
+        console.info(`[xBeat] Freesound (${plan.preset} • ${plan.ruleCode} • ${keyHint || 'neutro'}) pronto para ${from}→${to} BPM (${ok}/6 samples)`, entry.samples);
         return entry.samples;
       }).catch(() => (entry.samples = {}));
       preparedTransition = entry;
@@ -3431,7 +3483,7 @@
       // -----------------------------------------------------------------------
       // B) CAMADAS FREESOUND (beats / loops / grooves / FX) — sincronizadas aos compassos
       // -----------------------------------------------------------------------
-      const prep = prepareTransitionSamples(bpmFrom, bpmTo);
+      const prep = prepareTransitionSamples(bpmFrom, bpmTo, currTrackObj, nextTrackObj);
       const s = (prep && prep.samples) || {};
       const usingFreesound = !!(s.drumsA || s.drumsMid || s.drumsB);
       const covered = { act1: false, act2: false, act3: false };
@@ -3602,7 +3654,7 @@
 
         // Pré-carrega a próxima transição
         const c = playlist[currentIndex], n = playlist[nextIndex];
-        if (c && n) prepareTransitionSamples(c.bpm, n.bpm);
+        if (c && n) prepareTransitionSamples(c.bpm, n.bpm, c, n);
       }, totalMs + 200);
     }
 
@@ -3611,8 +3663,8 @@
     // =========================================================================
     async function fetchPlaylistTracks(playlistId, token) {
       const endpoints = [
-        `https://api.spotify.com/v1/playlists/${playlistId}/items?limit=30`,
-        `https://api.spotify.com/v1/playlists/${playlistId}/tracks?limit=30`,
+        `https://api.spotify.com/v1/playlists/${playlistId}/items?limit=100`,
+        `https://api.spotify.com/v1/playlists/${playlistId}/tracks?limit=100`,
         `https://api.spotify.com/v1/playlists/${playlistId}`
       ];
       let lastError = '';
@@ -3659,7 +3711,7 @@
             await new Promise(r => setTimeout(r, 250));
             const ids = typeof ytPlayer.getPlaylist === 'function' ? ytPlayer.getPlaylist() : null;
             if (Array.isArray(ids) && ids.length > 0) {
-              videoIds = ids.slice(0, 30);
+              videoIds = ids.slice(0, 100);
               break;
             }
           }
@@ -3854,7 +3906,7 @@
         const sign = diff >= 0 ? '+' : '';
         const ndEl = document.getElementById('nextDeltaLabel'); if (ndEl) ndEl.textContent = `DELTA: ${sign}${diff} BPM`;
         document.getElementById('transitionPlan').textContent = plan.shortLabel;
-        if (audioCtx) prepareTransitionSamples(curr.bpm, next.bpm);
+        if (audioCtx) prepareTransitionSamples(curr.bpm, next.bpm, curr, next);
       }
     }
 
