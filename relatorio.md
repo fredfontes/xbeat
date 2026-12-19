@@ -1,6 +1,6 @@
 # Relatório do Projeto: xBeat (Auto-DJ Underground PWA)
 
-**Versão atual:** `v1.40`  
+**Versão atual:** `v1.41`  
 **Repositório / Base:** `fredfontes/xbeat` (`https://fredfontes.github.io/xbeat/`)  
 **Data de referência:** 14 de dezembro de 2026  
 
@@ -24,7 +24,9 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 ---
 
 ## 3. Fluxo de Login e Seleção de Playlist (`v1.36` – `v1.39`)
-- **Modal de bloqueio inicial:** Abre primeiro em um navegador novo quando não há sessão/modo salvo no `localStorage`.
+- **Modal de bloqueio inicial (`v1.36` – `v1.41`):** Abre primeiro em um navegador novo quando não há sessão/modo salvo no `localStorage`. Aba renomeada para **Setup Spotify** e limpeza automática de cache/Service Worker ao clicar em **SPOTIFY CONECTADO**, ao abrir a modal e ao clicar em **Ligar setup Spotify**.
+- **Ordenação automática por BPM (`v1.41`):** As faixas carregadas na playlist são ordenadas em ordem crescente de BPM para minimizar saltos bruscos nas transições.
+- **Fallback de dispositivo Spotify (`v1.41`):** Quando `webDeviceId` ainda não está pronto, busca `/v1/me/player/devices` automaticamente para localizar o `xBeat Auto-DJ Web Player` ou o dispositivo ativo.
 - **Duas opções de entrada na modal:**
   1. **Playlist do YouTube:** Botão principal **Ligar setup com Youtube**; entra direto na cabine carregando a playlist informada sem exigir chaves do Spotify.
   2. **API do Spotify:** Permite inserir o *Spotify Client ID* e autenticar via PKCE. O botão de ajuda (`i`) fica alinhado na mesma altura da label `SPOTIFY DEV API KEY` sem deslocar o layout, exibindo o passo a passo e a *Redirect URI* copiável ao ser clicado.
@@ -73,4 +75,4 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 ## 7. Pontos de Atenção para Continuidade no Google Antigravity
 1. **Captura de áudio da aba (`getDisplayMedia`):** Necessária no navegador para alimentar o *ring buffer* com o áudio real do YouTube/Spotify e habilitar *scratch*/gravação limpa no Vinil B.
 2. **YouTube IFrame Player API:** O *host* `#ytPlayerHost` deve permanecer montado/visível na tela para que a reprodução via IFrame não seja bloqueada ou pausada pelo player do YouTube.
-3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.40`) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
+3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.41`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.

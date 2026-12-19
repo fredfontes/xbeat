@@ -1681,15 +1681,15 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.40</span>
+        <span class="version-tag mono">v1.41</span>
       </div>
       <p class="modal-subtitle">
-        Escolha como deseja iniciar a cabine: conectando a <strong>API do Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
+        Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
       </p>
 
       <div class="auth-choice-tabs" role="tablist">
         <button type="button" id="tabChoiceYoutube" class="auth-choice-btn active" role="tab" aria-selected="true">Playlist do YouTube</button>
-        <button type="button" id="tabChoiceSpotify" class="auth-choice-btn" role="tab" aria-selected="false">API do Spotify</button>
+        <button type="button" id="tabChoiceSpotify" class="auth-choice-btn" role="tab" aria-selected="false">Setup Spotify</button>
       </div>
 
       <div id="paneChoiceYoutube" class="auth-choice-pane">
@@ -1753,7 +1753,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.40</span>
+        <span class="version-tag mono">v1.41</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1962,7 +1962,23 @@
       } catch (e) {}
     };
 
+    async function clearAppCaches({ unregisterSw = false } = {}) {
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => (unregisterSw ? r.unregister() : r.update().catch(() => {}))));
+        }
+      } catch (e) {
+        console.warn('[xBeat] Falha ao limpar cache:', e);
+      }
+    }
+
     function openSetupModal(errorMsg = '') {
+      clearAppCaches();
       modalClientIdInput.value = localStorage.getItem('xbeat_client_id') || '';
       const ytModInput = document.getElementById('modalYoutubeUrlInput');
       if (ytModInput && ytPlaylistId && !ytModInput.value) {
@@ -2155,14 +2171,14 @@
       const vol100 = Math.max(0, Math.min(100, Math.round(volDeckA * 100)));
       ytPlayer.setVolume(vol100);
 
-      if (trackObj.ytPlaylistId) {
+      if (trackObj.videoId) {
+        ytPlayer.loadVideoById(trackObj.videoId);
+      } else if (trackObj.ytPlaylistId) {
         if (typeof ytPlayer.playVideoAt === 'function') {
           ytPlayer.playVideoAt(idx);
         } else {
           ytPlayer.loadPlaylist({ listType: 'playlist', list: trackObj.ytPlaylistId, index: idx });
         }
-      } else if (trackObj.videoId) {
-        ytPlayer.loadVideoById(trackObj.videoId);
       }
     }
 
@@ -2192,6 +2208,9 @@
       sourceMode = 'spotify';
       localStorage.setItem('xbeat_source_mode', 'spotify');
       localStorage.setItem('xbeat_client_id', cleanId);
+
+      // Força limpeza de cache e SW antes de redirecionar ao OAuth do Spotify
+      await clearAppCaches({ unregisterSw: true });
 
       const codeVerifier = generateRandomString(64);
       const hashed = await sha256(codeVerifier);
@@ -2248,7 +2267,8 @@
       if (e.key === 'Enter') handleModalStart();
     });
 
-    document.getElementById('btnAuth').onclick = () => {
+    document.getElementById('btnAuth').onclick = async () => {
+      await clearAppCaches({ unregisterSw: true });
       openSetupModal();
     };
 
@@ -2259,6 +2279,10 @@
       const token = localStorage.getItem('xbeat_token');
       const badge = document.getElementById('playerDeviceBadge');
       if (!token) return;
+      if (spotifyPlayer) {
+        spotifyPlayer.connect();
+        return;
+      }
 
       spotifyPlayer = new Spotify.Player({
         name: 'xBeat Auto-DJ Web Player',
@@ -2276,6 +2300,20 @@
         webDeviceId = null;
         badge.className = 'pill';
         badge.innerHTML = '<span class="dot"></span> <span>PLAYER WEB: OFFLINE</span>';
+      });
+
+      spotifyPlayer.addListener('initialization_error', ({ message }) => {
+        console.warn('[xBeat] Spotify initialization_error:', message);
+      });
+
+      spotifyPlayer.addListener('account_error', ({ message }) => {
+        console.warn('[xBeat] Spotify account_error:', message);
+        badge.className = 'pill';
+        badge.innerHTML = '<span class="dot"></span> <span>SPOTIFY PREMIUM NECESSÁRIO</span>';
+      });
+
+      spotifyPlayer.addListener('playback_error', ({ message }) => {
+        console.warn('[xBeat] Spotify playback_error:', message);
       });
 
       spotifyPlayer.addListener('authentication_error', () => {
@@ -2317,6 +2355,7 @@
           sourceMode = 'spotify';
           closeSetupModal();
           applySourceModeUI();
+          if (window.Spotify && !spotifyPlayer) window.onSpotifyWebPlaybackSDKReady();
         } else if (savedMode === 'youtube' && hasYtList) {
           sourceMode = 'youtube';
           closeSetupModal();
@@ -3419,7 +3458,10 @@
     };
 
     function setPlaylist(tracks, demoMode) {
-      playlist = tracks;
+      const canSortByBpm = tracks.length > 1 && tracks.every(t => t.provider !== 'youtube' || Boolean(t.videoId));
+      playlist = canSortByBpm
+        ? [...tracks].sort((a, b) => (a.bpm || 120) - (b.bpm || 120))
+        : tracks;
       currentIndex = 0;
       nextIndex = playlist.length > 1 ? 1 : 0;
       trackElapsedSec = 0;
@@ -3515,8 +3557,29 @@
       }
       const token = localStorage.getItem('xbeat_token');
       if (!token) return;
-      const endpoint = webDeviceId
-        ? `https://api.spotify.com/v1/me/player/play?device_id=${webDeviceId}`
+
+      let targetDeviceId = webDeviceId;
+      if (!targetDeviceId) {
+        try {
+          const devRes = await fetch('https://api.spotify.com/v1/me/player/devices', {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (devRes.ok) {
+            const devData = await devRes.json();
+            const devices = devData.devices || [];
+            const xbeatDev = devices.find(d => d.name === 'xBeat Auto-DJ Web Player');
+            const activeDev = devices.find(d => d.is_active) || devices[0];
+            const chosen = xbeatDev || activeDev;
+            if (chosen && chosen.id) {
+              targetDeviceId = chosen.id;
+              if (xbeatDev) webDeviceId = xbeatDev.id;
+            }
+          }
+        } catch (e) {}
+      }
+
+      const endpoint = targetDeviceId
+        ? `https://api.spotify.com/v1/me/player/play?device_id=${targetDeviceId}`
         : 'https://api.spotify.com/v1/me/player/play';
 
       await fetch(endpoint, {
