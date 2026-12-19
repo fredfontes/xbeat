@@ -1681,7 +1681,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.44</span>
+        <span class="version-tag mono">v1.45</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1753,7 +1753,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.44</span>
+        <span class="version-tag mono">v1.45</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -3156,11 +3156,12 @@
     // para encaixar exatamente no BPM alvo (A, intermediário e B).
     // Se a API/CDN falhar, a engine usa os sintetizadores da v1.35 como fallback.
     // =========================================================================
+    const FREESOUND_DJ_EXCLUDE = '-tag:industrial -tag:weird -tag:alien -tag:ambient -tag:noise -tag:experimental -tag:glitch -tag:horror -tag:cinematic';
     const FREESOUND_CATEGORIES = {
-      drums:  { query: 'drum loop',            filter: 'tag:loop',  useBpm: true,  minDur: 2, maxDur: 30 },
-      groove: { query: 'bass groove loop',     filter: 'tag:loop',  useBpm: true,  minDur: 2, maxDur: 30 },
-      riser:  { query: 'riser transition',     filter: '',          useBpm: false, minDur: 4, maxDur: 14 },
-      impact: { query: 'impact boom dj',       filter: '',          useBpm: false, minDur: 0.5, maxDur: 6 }
+      drums:  { query: 'house techno club drum loop', filter: `tag:loop ${FREESOUND_DJ_EXCLUDE}`, useBpm: true,  minDur: 2, maxDur: 20 },
+      groove: { query: 'house techno bassline loop',  filter: `tag:loop ${FREESOUND_DJ_EXCLUDE}`, useBpm: true,  minDur: 2, maxDur: 20 },
+      riser:  { query: 'edm dj riser sweep buildup',  filter: FREESOUND_DJ_EXCLUDE,               useBpm: false, minDur: 2, maxDur: 12 },
+      impact: { query: 'edm club bass drop impact',   filter: FREESOUND_DJ_EXCLUDE,               useBpm: false, minDur: 0.4, maxDur: 5 }
     };
     const freesoundMetaCache = new Map();   // chave -> lista de resultados
     const freesoundBufferCache = new Map(); // url -> Promise<AudioBuffer|null>
@@ -3205,6 +3206,7 @@
       const params = new URLSearchParams({
         query,
         filter: filters.join(' '),
+        sort: 'downloads_desc',
         fields: 'id,name,duration,previews,bpm,license,username',
         page_size: '15',
         token: FREESOUND_API_KEY
@@ -3278,19 +3280,19 @@
       const key = `${from}-${to}-${plan.preset}-${plan.ruleCode}-${plan.vocalClashRisk ? 'v' : 'i'}-${nTrack.camelot || ''}`;
       if (preparedTransition && preparedTransition.key === key) return preparedTransition;
 
-      // Queries personalizadas conforme as regras da transição atual A -> B
+      // Queries com pegada de pista/DJ (house/techno/club/4x4, sem industrial/ambient)
       const drumQuery = plan.vocalClashRisk
-        ? 'percussion drum loop'
+        ? 'house techno kick percussion loop'
         : (plan.ruleCode === 'ECHO_BRIDGE_NEUTRAL'
-          ? 'minimal percussion loop'
-          : (avgEnergy >= 0.72 ? 'techno house drum loop' : (avgEnergy < 0.50 ? 'minimal drum loop' : 'drum loop')));
+          ? 'deep house kick 4x4 loop'
+          : (avgEnergy >= 0.72 ? 'techno club heavy kick drum loop' : (avgEnergy < 0.50 ? 'deep house minimal kick loop' : 'house techno edm drum loop')));
 
-      const grooveQuery = keyHint ? `bass groove loop ${keyHint}` : 'bass groove loop';
+      const grooveQuery = keyHint ? `house techno bassline loop ${keyHint}` : 'house techno bassline loop';
       const riserQuery = isRise
-        ? 'riser buildup sweep transition'
-        : (plan.ruleCode === 'ECHO_BRIDGE_NEUTRAL' ? 'dj sweep echo transition' : 'whoosh fade sweep transition');
+        ? 'edm dj riser buildup sweep'
+        : (plan.ruleCode === 'ECHO_BRIDGE_NEUTRAL' ? 'dj sweep transition fx' : 'electronic club sweep whoosh');
       const riserMaxDur = Math.max(3, Math.min(12, Math.ceil(totalSec * (isRise ? 0.8 : 0.6))));
-      const impactQuery = isRise ? 'impact drop boom dj' : 'soft sub impact transition';
+      const impactQuery = isRise ? 'edm club bass drop impact' : 'deep sub bass impact dj';
 
       const seed = from * 31 + to * 17 + currentIndex;
       const entry = { key, samples: null };

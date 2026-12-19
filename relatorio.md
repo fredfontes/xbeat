@@ -1,6 +1,6 @@
 # Relatório do Projeto: xBeat (Auto-DJ Underground PWA)
 
-**Versão atual:** `v1.44`  
+**Versão atual:** `v1.45`  
 **Repositório / Base:** `fredfontes/xbeat` (`https://fredfontes.github.io/xbeat/`)  
 **Data de referência:** 14 de dezembro de 2026  
 
@@ -41,6 +41,7 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 - **Corte de graves da faixa que sai (Bass Swap real):** Filtro `highpass` dedicado (`tabLowCutFilter`) sobe de `20 Hz → 260/320 Hz` na saída da Música A e retorna instantaneamente para `20 Hz` na entrada da Música B, evitando que dois bumbos briguem pelo mesmo espaço.
 - **Proteção contra vocal sobre vocal:** Usa `instrumentalness` (ReccoBeats) e medição espectral em tempo real na banda vocal (`300 Hz – 3.4 kHz`) para buscar janelas instrumentais antes de disparar o crossfade e aplicar um dip suave (`-6.5 dB` em `1.4 kHz`) nos médios vocais da faixa saindo.
 - **Paginação de playlists + 100 faixas (`v1.44`):** `loadUserPlaylistsDropdown()` segue `data.next` para listar todas as playlists do usuário (até 500), e o carregamento de faixas (Spotify e YouTube) passou de 30 para **100 músicas** por playlist.
+- **Freesound com pegada de pista/DJ (`v1.45`):** Exclui tags indesejadas (`-tag:industrial -tag:weird -tag:alien -tag:ambient -tag:noise -tag:experimental -tag:glitch -tag:horror -tag:cinematic`), ordena por `sort=downloads_desc` (mais baixados pela comunidade) e prioriza queries de pista (`house techno club`, `4x4 kick`, `bassline`, `edm dj riser`, `club bass drop`).
 - **Freesound guiado pelas regras de cada transição A → B (`v1.44`):** As queries de loops, grooves, risers e impactos na Freesound API v2 agora variam dinamicamente conforme o plano da transição atual — preset `RISE` vs `FADE`, duração em compassos (3–12s), tom musical derivado da roda Camelot (`camelotToMusicalKey`), nível de energia e proteção contra vocal sobre vocal (com fallback automático para busca genérica).
 - ReccoBeats e Sonovault seguem resolvendo **BPM, tom (Camelot), energia e instrumentalidade**.
 
@@ -77,4 +78,4 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 ## 7. Pontos de Atenção para Continuidade no Google Antigravity
 1. **Captura de áudio da aba (`getDisplayMedia`):** Necessária no navegador para alimentar o *ring buffer* com o áudio real do YouTube/Spotify e habilitar *scratch*/gravação limpa no Vinil B.
 2. **YouTube IFrame Player API:** O *host* `#ytPlayerHost` deve permanecer montado/visível na tela para que a reprodução via IFrame não seja bloqueada ou pausada pelo player do YouTube.
-3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.44`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
+3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.45`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
