@@ -1,6 +1,6 @@
 # Relatório do Projeto: xBeat (Auto-DJ Underground PWA)
 
-**Versão atual:** `v1.41`  
+**Versão atual:** `v1.42`  
 **Repositório / Base:** `fredfontes/xbeat` (`https://fredfontes.github.io/xbeat/`)  
 **Data de referência:** 14 de dezembro de 2026  
 
@@ -25,7 +25,7 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 
 ## 3. Fluxo de Login e Seleção de Playlist (`v1.36` – `v1.39`)
 - **Modal de bloqueio inicial (`v1.36` – `v1.41`):** Abre primeiro em um navegador novo quando não há sessão/modo salvo no `localStorage`. Aba renomeada para **Setup Spotify** e limpeza automática de cache/Service Worker ao clicar em **SPOTIFY CONECTADO**, ao abrir a modal e ao clicar em **Ligar setup Spotify**.
-- **Ordenação automática por BPM (`v1.41`):** As faixas carregadas na playlist são ordenadas em ordem crescente de BPM para minimizar saltos bruscos nas transições.
+- **Ordenação inteligente estilo DJ (`v1.42`):** Durante a análise (ReccoBeats / Sonovault / AcousticBrainz), o app extrai **BPM**, **tom harmônico em notação Camelot** (`1A`–`12B`) e **energia** (`0–100%`), reordenando a playlist automaticamente para alinhar BPM, tons vizinhos na roda Camelot (`6A → 5A / 7A / 6B`) e **curva de energia em Arco de Pista** (*Warm-up → Pico → Cooldown suave*).
 - **Fallback de dispositivo Spotify (`v1.41`):** Quando `webDeviceId` ainda não está pronto, busca `/v1/me/player/devices` automaticamente para localizar o `xBeat Auto-DJ Web Player` ou o dispositivo ativo.
 - **Duas opções de entrada na modal:**
   1. **Playlist do YouTube:** Botão principal **Ligar setup com Youtube**; entra direto na cabine carregando a playlist informada sem exigir chaves do Spotify.
@@ -36,11 +36,12 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 
 ---
 
-## 4. Motor de Transição e Áudio (`v1.40` — engine da `v1.35` + Freesound)
-- **Engine restaurada da v1.35:** Transição intercalada de **30s em 3 atos de 10s** (0–10s beat da Música A; 10–20s beat transitório com rampa de BPM A→B passando pelo BPM intermediário; 20–30s beat da Música B saindo). Música A faz fade-out de 10s→22s e a Música B entra aos 14s em fade-in até 100% aos 30s. **Sem repetição/loop de trechos da música anterior.**
+## 4. Motor de Transição e Áudio (`v1.42` — Crossfade DJ 12s + Presets FADE/RISE + Freesound)
+- **Crossfade estilo DJ de 12 segundos (3 fases de 4s):** 0–4s beat da Música A + início de EQ/fade-out; 4–8s cross harmonizado no BPM intermediário com loop/groove do Freesound e troca para a Música B aos 5s; 8–12s impacto + entrega limpa para a Música B em 100%. **Sem repetição/loop de trechos da música anterior.**
+- **Presets automáticos `FADE` e `RISE` + EQ:** Escolhe `RISE` (riser + filtro mais dramático) quando há subida de energia ou *energy boost* na roda Camelot, e `FADE` (curva suave + *bass-swap* discreto) quando a energia se mantém ou entra em *cooldown*.
 - **Freesound API v2 (`FREESOUND_API_KEY`):** Busca loops reais de bateria (`drum loop`), groove de baixo (`bass groove loop`), riser e impacto filtrando por `bpm:[x TO y]`, baixa os previews MP3 (CORS liberado) e ajusta o `playbackRate` (`bpmAlvo / bpmSample`). Os samples da próxima transição são pré-carregados ao atualizar os decks.
-- **Fallback:** Se a Freesound falhar em algum ato, o sequenciador sintético da v1.35 (kick/baixo/hi-hat) cobre aquele trecho.
-- ReccoBeats e Sonovault seguem sendo usados **apenas para resolver BPM**.
+- **Fallback:** Se a Freesound falhar em algum trecho, o sequenciador sintético (kick/baixo/hi-hat) cobre automaticamente.
+- ReccoBeats e Sonovault seguem sendo usados **para resolver BPM, tom (Camelot) e energia**.
 
 ### Histórico anterior (`v1.33` – `v1.39`)
 - **Geração sintética baseada em BPM intermediário:** Calcula `midBpm = Math.round((bpmFrom + bpmTo) / 2)` para gerar **beat**, **groove de baixo** e **hi-hat em loop** na Web Audio API, sem repetir trechos/loops da faixa anterior.
@@ -75,4 +76,4 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 ## 7. Pontos de Atenção para Continuidade no Google Antigravity
 1. **Captura de áudio da aba (`getDisplayMedia`):** Necessária no navegador para alimentar o *ring buffer* com o áudio real do YouTube/Spotify e habilitar *scratch*/gravação limpa no Vinil B.
 2. **YouTube IFrame Player API:** O *host* `#ytPlayerHost` deve permanecer montado/visível na tela para que a reprodução via IFrame não seja bloqueada ou pausada pelo player do YouTube.
-3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.41`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
+3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.42`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.

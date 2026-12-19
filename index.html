@@ -1681,7 +1681,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.41</span>
+        <span class="version-tag mono">v1.42</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1753,7 +1753,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.41</span>
+        <span class="version-tag mono">v1.42</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -2454,21 +2454,79 @@
     };
 
     // =========================================================================
-    // 2. RESOLUÇÃO DE BPM EM CASCATA (RECCOBEATS -> SONOVAULT -> ACOUSTICBRAINZ)
+    // 2. RESOLUÇÃO DE BPM, TOM (CAMELOT) E ENERGIA (RECCOBEATS -> SONOVAULT -> AB)
     // =========================================================================
-    const bpmCache = JSON.parse(localStorage.getItem('xbeat_bpm_cache') || '{}');
+    const bpmCache = JSON.parse(localStorage.getItem('xbeat_features_cache') || localStorage.getItem('xbeat_bpm_cache') || '{}');
 
-    function saveBpmCache(key, bpm) {
-      bpmCache[key] = bpm;
-      localStorage.setItem('xbeat_bpm_cache', JSON.stringify(bpmCache));
+    // Conversão pitch class (0=C..11=B) + mode (0=menor, 1=maior) -> Roda Camelot
+    const CAMELOT_MINOR = ['5A', '12A', '7A', '2A', '9A', '4A', '11A', '6A', '1A', '8A', '3A', '10A'];
+    const CAMELOT_MAJOR = ['8B', '3B', '10B', '5B', '12B', '7B', '2B', '9B', '4B', '11B', '6B', '1B'];
+    const NOTE_NAME_TO_PC = { C:0, 'C#':1, DB:1, D:2, 'D#':3, EB:3, E:4, F:5, 'F#':6, GB:6, G:7, 'G#':8, AB:8, A:9, 'A#':10, BB:10, B:11 };
+
+    function pitchClassModeToCamelot(key, mode) {
+      if (typeof key !== 'number' || key < 0 || key > 11) return null;
+      return mode === 1 ? CAMELOT_MAJOR[key] : CAMELOT_MINOR[key];
     }
 
-    function fallbackDeterministicBpm(trackName) {
+    function keyNameToCamelot(keyStr, scaleStr) {
+      if (!keyStr) return null;
+      const upper = String(keyStr).trim().toUpperCase();
+      if (/^(1[0-2]|[1-9])[AB]$/.test(upper)) return upper;
+      const m = upper.match(/^([A-G][#B]?)(M|MIN|MINOR|MAJ|MAJOR)?$/);
+      if (!m) return null;
+      const pc = NOTE_NAME_TO_PC[m[1]];
+      if (pc === undefined) return null;
+      const isMinor = (m[2] && m[2].startsWith('M') && !m[2].startsWith('MAJ')) ||
+                      (scaleStr && String(scaleStr).toLowerCase().includes('minor'));
+      return isMinor ? CAMELOT_MINOR[pc] : CAMELOT_MAJOR[pc];
+    }
+
+    function parseCamelot(code) {
+      const m = String(code || '').toUpperCase().match(/^(1[0-2]|[1-9])([AB])$/);
+      return m ? { num: parseInt(m[1], 10), letter: m[2] } : null;
+    }
+
+    function camelotDistance(c1, c2) {
+      const a = parseCamelot(c1);
+      const b = parseCamelot(c2);
+      if (!a || !b) return 2;
+      if (a.num === b.num && a.letter === b.letter) return 0; // mesmo tom
+      const diff = Math.abs(a.num - b.num);
+      const clockDist = Math.min(diff, 12 - diff);
+      if (a.num === b.num && a.letter !== b.letter) return 1; // relativo (ex: 6A <-> 6B)
+      if (a.letter === b.letter && clockDist === 1) return 1; // vizinho ±1 (ex: 6A -> 5A/7A)
+      if (a.letter === b.letter && clockDist === 2) return 2; // energy boost (+2)
+      return clockDist + (a.letter === b.letter ? 0 : 1);
+    }
+
+    function camelotRelationLabel(c1, c2) {
+      const d = camelotDistance(c1, c2);
+      if (d === 0) return 'TOM IGUAL';
+      if (d === 1) return 'CAMELOT HARMÔNICO';
+      if (d === 2) return 'ENERGY BOOST';
+      return 'TROCA DE TOM';
+    }
+
+    function saveFeatureCache(key, feat) {
+      bpmCache[key] = feat;
+      localStorage.setItem('xbeat_features_cache', JSON.stringify(bpmCache));
+    }
+
+    function fallbackDeterministicFeatures(trackName) {
       let hash = 0;
       for (let i = 0; i < trackName.length; i++) {
         hash = trackName.charCodeAt(i) + ((hash << 5) - hash);
       }
-      return 118 + (Math.abs(hash) % 15);
+      const abs = Math.abs(hash);
+      return {
+        bpm: 118 + (abs % 15),
+        camelot: `${(abs % 12) + 1}${abs % 2 === 0 ? 'A' : 'B'}`,
+        energy: Number((0.45 + ((abs >> 3) % 45) / 100).toFixed(2))
+      };
+    }
+
+    function fallbackDeterministicBpm(trackName) {
+      return fallbackDeterministicFeatures(trackName).bpm;
     }
 
     async function fetchBatchFromReccoBeats(spotifyTrackIds) {
@@ -2484,7 +2542,11 @@
             for (const item of list) {
               const spId = item.href ? item.href.split('/').pop() : item.id;
               if (spId && item.tempo && item.tempo > 50 && item.tempo < 220) {
-                map[spId] = Math.round(item.tempo);
+                map[spId] = {
+                  bpm: Math.round(item.tempo),
+                  camelot: pitchClassModeToCamelot(item.key, item.mode),
+                  energy: typeof item.energy === 'number' ? Number(item.energy.toFixed(2)) : null
+                };
               }
             }
           }
@@ -2503,8 +2565,13 @@
         if (res.ok) {
           const data = await res.json();
           const tracks = data.tracks || data.data || [];
-          if (tracks[0] && tracks[0].bpm > 50 && tracks[0].bpm < 220) {
-            return Math.round(tracks[0].bpm);
+          const tr = tracks[0];
+          if (tr && tr.bpm > 50 && tr.bpm < 220) {
+            return {
+              bpm: Math.round(tr.bpm),
+              camelot: keyNameToCamelot(tr.camelot || tr.key, tr.mode || tr.scale),
+              energy: typeof tr.energy === 'number' ? Number(tr.energy.toFixed(2)) : null
+            };
           }
         }
       } catch (e) {}
@@ -2519,7 +2586,7 @@
           {
             headers: {
               'Accept': 'application/json',
-              'Api-User-Agent': 'xbeat-autodj/1.39 (https://fredfontes.github.io/xbeat/)'
+              'Api-User-Agent': 'xbeat-autodj/1.42 (https://fredfontes.github.io/xbeat/)'
             }
           }
         );
@@ -2530,7 +2597,13 @@
           if (abRes.ok) {
             const abData = await abRes.json();
             const bpm = abData?.rhythm?.bpm;
-            if (bpm && bpm > 50 && bpm < 220) return Math.round(bpm);
+            if (bpm && bpm > 50 && bpm < 220) {
+              return {
+                bpm: Math.round(bpm),
+                camelot: keyNameToCamelot(abData?.tonal?.key_key, abData?.tonal?.key_scale),
+                energy: null
+              };
+            }
           }
         }
       } catch (err) {}
@@ -2547,28 +2620,131 @@
         .replace(/\s-\s.*$/g, '')
         .trim();
       const cacheKey = `${artistName.toLowerCase()}::${cleanTitle.toLowerCase()}`;
+      const fb = fallbackDeterministicFeatures(cleanTitle);
 
-      if (bpmCache[cacheKey]) return { bpm: bpmCache[cacheKey], source: 'cache' };
+      const normalizeFeat = (raw, source) => ({
+        bpm: typeof raw === 'number' ? raw : (raw?.bpm || fb.bpm),
+        camelot: (raw && raw.camelot) || fb.camelot,
+        energy: typeof raw?.energy === 'number' ? raw.energy : fb.energy,
+        source
+      });
+
+      const cached = bpmCache[cacheKey];
+      if (cached && typeof cached === 'object' && cached.bpm && cached.camelot && typeof cached.energy === 'number') {
+        return { ...cached, source: 'cache' };
+      }
       if (spotifyId && reccoMap[spotifyId]) {
-        saveBpmCache(cacheKey, reccoMap[spotifyId]);
-        return { bpm: reccoMap[spotifyId], source: 'reccobeats' };
+        const feat = normalizeFeat(reccoMap[spotifyId], 'reccobeats');
+        saveFeatureCache(cacheKey, { bpm: feat.bpm, camelot: feat.camelot, energy: feat.energy });
+        return feat;
       }
 
-      const svBpm = await fetchFromSonovault(cleanTitle, artistName);
-      if (svBpm) {
-        saveBpmCache(cacheKey, svBpm);
-        return { bpm: svBpm, source: 'sonovault' };
+      const sv = await fetchFromSonovault(cleanTitle, artistName);
+      if (sv) {
+        const feat = normalizeFeat(sv, 'sonovault');
+        saveFeatureCache(cacheKey, { bpm: feat.bpm, camelot: feat.camelot, energy: feat.energy });
+        return feat;
       }
 
-      const abBpm = await fetchFromAcousticBrainz(cleanTitle, artistName);
-      if (abBpm) {
-        saveBpmCache(cacheKey, abBpm);
-        return { bpm: abBpm, source: 'acousticbrainz' };
+      const ab = await fetchFromAcousticBrainz(cleanTitle, artistName);
+      if (ab) {
+        const feat = normalizeFeat(ab, 'acousticbrainz');
+        saveFeatureCache(cacheKey, { bpm: feat.bpm, camelot: feat.camelot, energy: feat.energy });
+        return feat;
       }
 
-      const fallback = fallbackDeterministicBpm(cleanTitle);
-      saveBpmCache(cacheKey, fallback);
-      return { bpm: fallback, source: 'fallback' };
+      const feat = normalizeFeat(typeof cached === 'number' ? { bpm: cached } : fb, 'fallback');
+      saveFeatureCache(cacheKey, { bpm: feat.bpm, camelot: feat.camelot, energy: feat.energy });
+      return feat;
+    }
+
+    // Curva alvo de energia em Arco de Pista (Warm-up -> Pico -> Cooldown suave)
+    function targetArcEnergy(pos01) {
+      if (pos01 <= 0.30) {
+        // Warm-up: 0.38 -> 0.68
+        return 0.38 + (pos01 / 0.30) * 0.30;
+      } else if (pos01 <= 0.78) {
+        // Peak: 0.68 -> 0.90 (pico sustentado no meio/fim do set)
+        const p = (pos01 - 0.30) / 0.48;
+        return 0.68 + Math.sin(p * Math.PI * 0.65) * 0.22;
+      } else {
+        // Cooldown suave: 0.85 -> 0.52
+        const p = (pos01 - 0.78) / 0.22;
+        return 0.85 - p * 0.33;
+      }
+    }
+
+    function effectiveBpmDiff(bpmA, bpmB) {
+      const d1 = Math.abs(bpmB - bpmA);
+      const d2 = Math.abs(bpmB - bpmA * 2);
+      const d3 = Math.abs(bpmB * 2 - bpmA);
+      return Math.min(d1, d2, d3);
+    }
+
+    // Reordena a playlist estilo DJ alinhando BPM, Roda Camelot e Arco de Energia
+    function optimizePlaylistOrder(tracks) {
+      if (!tracks || tracks.length <= 2) return tracks;
+      const n = tracks.length;
+      const withDefaults = tracks.map(t => {
+        const fb = fallbackDeterministicFeatures(t.name || '');
+        return {
+          ...t,
+          bpm: t.bpm || fb.bpm,
+          camelot: t.camelot || fb.camelot,
+          energy: typeof t.energy === 'number' ? t.energy : fb.energy
+        };
+      });
+
+      // Escolhe até 3 candidatas de abertura mais próximas do warm-up (energia ~0.42 e BPM mais baixo/médio)
+      const startCandidates = withDefaults
+        .map((t, idx) => ({ idx, score: Math.abs(t.energy - 0.42) * 20 + (t.bpm - 110) * 0.15 }))
+        .sort((a, b) => a.score - b.score)
+        .slice(0, Math.min(3, n));
+
+      let bestOrder = null;
+      let bestTotalCost = Infinity;
+
+      for (const cand of startCandidates) {
+        const used = new Array(n).fill(false);
+        const order = [withDefaults[cand.idx]];
+        used[cand.idx] = true;
+        let totalCost = 0;
+
+        for (let step = 1; step < n; step++) {
+          const prev = order[order.length - 1];
+          const pos01 = step / (n - 1);
+          const desiredE = targetArcEnergy(pos01);
+          let bestIdx = -1;
+          let bestCost = Infinity;
+
+          for (let j = 0; j < n; j++) {
+            if (used[j]) continue;
+            const next = withDefaults[j];
+            const bpmDiff = effectiveBpmDiff(prev.bpm, next.bpm);
+            const bpmCost = bpmDiff * 1.4 + (bpmDiff > 8 ? (bpmDiff - 8) * 1.6 : 0);
+            const camDist = camelotDistance(prev.camelot, next.camelot);
+            const camCost = camDist === 0 ? 0 : (camDist === 1 ? 2.5 : camDist * 6.5);
+            const energyCurveCost = Math.abs(next.energy - desiredE) * 14 + Math.abs(next.energy - prev.energy) * 7;
+            const cost = bpmCost + camCost + energyCurveCost;
+
+            if (cost < bestCost) {
+              bestCost = cost;
+              bestIdx = j;
+            }
+          }
+
+          used[bestIdx] = true;
+          order.push(withDefaults[bestIdx]);
+          totalCost += bestCost;
+        }
+
+        if (totalCost < bestTotalCost) {
+          bestTotalCost = totalCost;
+          bestOrder = order;
+        }
+      }
+
+      return bestOrder || withDefaults;
     }
 
     // =========================================================================
@@ -2646,40 +2822,52 @@
       }
     }
 
-    // Classifica o estilo/regra da transição com base nos BPMs, diferença e perfil extraído
+    // Classifica o estilo/regra da transição com base em BPM, Camelot e Curva de Energia (presets FADE vs RISE)
     function computeTransitionPlan(currTrack, nextTrack) {
       const bpmFrom = currTrack?.bpm || 124;
       const bpmTo = nextTrack?.bpm || 124;
       const diff = bpmTo - bpmFrom;
-      const absDiff = Math.abs(diff);
+      const absDiff = effectiveBpmDiff(bpmFrom, bpmTo);
+      const camFrom = currTrack?.camelot || '8A';
+      const camTo = nextTrack?.camelot || '8A';
+      const camDist = camelotDistance(camFrom, camTo);
+      const camLabel = camelotRelationLabel(camFrom, camTo);
+      const eFrom = typeof currTrack?.energy === 'number' ? currTrack.energy : 0.65;
+      const eTo = typeof nextTrack?.energy === 'number' ? nextTrack.energy : 0.65;
+      const deltaE = eTo - eFrom;
 
-      // Regras de mixagem:
-      // 1) Diferença <= 5 BPM: Beat Match / Groove Lock (reforça o beat da música atual na saída e encaixa o beat da próxima na entrada)
-      // 2) Diferença entre 6 e 16 BPM: Rampa de BPM + Beat Neutro/Híbrido (evita choque rítmico mantendo pulso estável)
-      // 3) Diferença > 16 BPM: Salto grande de andamento -> Ponte com Echo Wash + Pulso Neutro (sem "vento" excessivo)
-      if (absDiff <= 5) {
+      // Preset estilo DJ: RISE quando sobe energia ou faz energy boost; FADE quando mantém/desce suavemente
+      const preset = (deltaE > 0.08 || (camDist === 2 && deltaE >= 0)) ? 'RISE' : 'FADE';
+      const sign = diff >= 0 ? '+' : '';
+      const eSign = deltaE >= 0 ? '+' : '';
+      const ePct = Math.round(deltaE * 100);
+
+      if (absDiff <= 5 && camDist <= 1) {
         return {
           ruleCode: 'BEAT_LOCK',
-          shortLabel: `BEAT LOCK (${diff >= 0 ? '+' : ''}${diff}) • BEAT ATUAL → PRÓXIMA`,
-          fullLabel: `BEAT LOCK (${diff >= 0 ? '+' : ''}${diff} BPM) • REFORÇA BEAT ATUAL → ENCAIXA PRÓXIMA`,
+          preset,
+          shortLabel: `${preset} 12s • ${camFrom}→${camTo} (${camLabel}) • ${sign}${diff} BPM • E ${eSign}${ePct}%`,
+          fullLabel: `${preset} 12s • BEAT LOCK (${sign}${diff} BPM) • ${camFrom}→${camTo}`,
           neutralRatio: 0.25,
-          fxIntensity: 0.35
+          fxIntensity: preset === 'RISE' ? 0.55 : 0.35
         };
-      } else if (absDiff <= 16) {
+      } else if (absDiff <= 14) {
         return {
           ruleCode: 'BPM_RAMP_HYBRID',
-          shortLabel: `BPM RAMP (${diff >= 0 ? '+' : ''}${diff}) • BEAT + NEUTRO`,
-          fullLabel: `BPM RAMP (${bpmFrom}→${bpmTo} BPM) • BEAT ATUAL → NEUTRO → BEAT PRÓXIMA`,
+          preset,
+          shortLabel: `${preset} 12s • ${camFrom}→${camTo} • RAMPA ${sign}${diff} BPM • E ${eSign}${ePct}%`,
+          fullLabel: `${preset} 12s • BPM RAMP (${bpmFrom}→${bpmTo}) • ${camFrom}→${camTo}`,
           neutralRatio: 0.55,
-          fxIntensity: 0.45
+          fxIntensity: preset === 'RISE' ? 0.65 : 0.45
         };
       } else {
         return {
           ruleCode: 'ECHO_BRIDGE_NEUTRAL',
-          shortLabel: `SALTO ${diff >= 0 ? '+' : ''}${diff} BPM • ECHO + BEAT NEUTRO`,
-          fullLabel: `SALTO ALTO (${bpmFrom}→${bpmTo} BPM) • ECHO WASH + BEAT NEUTRO`,
+          preset: 'RISE',
+          shortLabel: `RISE 12s • ${camFrom}→${camTo} • PONTE ${sign}${diff} BPM • E ${eSign}${ePct}%`,
+          fullLabel: `RISE 12s • ECHO WASH (${bpmFrom}→${bpmTo}) • ${camFrom}→${camTo}`,
           neutralRatio: 0.85,
-          fxIntensity: 0.55
+          fxIntensity: 0.70
         };
       }
     }
@@ -3028,28 +3216,31 @@
     }
 
     // =========================================================================
-    // ENGINE v1.35 — TRANSIÇÃO INTERCALADA DE 30s (3 ATOS DE 10s):
-    // - 0s -> 10s:   Beats da Música A (loop Freesound no BPM A) + Música A em 100%.
-    // - 10s -> 20s:  Beat transitório no BPM intermediário (loop + groove Freesound
-    //                com rampa A -> B), riser de transição; Música A em fade-out e
-    //                Música B entrando em fade-in intercalado aos 14s.
-    // - 20s -> 30s:  Impacto + beats da Música B (loop no BPM B) saindo suavemente
-    //                enquanto a Música B conclui o fade-in até 100%.
-    // Sem repetição de trechos da música anterior (ring buffer não é congelado).
+    // ENGINE DJ 12s (3 FASES DE 4s) — PRESETS FADE / RISE + EQ + FREESOUND:
+    // - 0s -> 4s:  Beat da Música A (BPM A) + início suave de EQ/fade-out da A.
+    // - 4s -> 8s:  Cross harmonizado no BPM intermediário (loop + groove Freesound
+    //              com rampa A -> B + riser no preset RISE); Música B entra aos 5s.
+    // - 8s -> 12s: Impacto + beat da Música B (BPM B) saindo suavemente enquanto
+    //              a Música B assume 100% da pista. Sem repetição da música A.
     // =========================================================================
-    function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = 30, reason = 'AUTO') {
+    function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = 12, reason = 'AUTO') {
       initAudioContext();
       if (activeFadeInterval) clearInterval(activeFadeInterval);
 
-      const totalSec = 30;
-      const act1EndSec = 10;
-      const act2EndSec = 20;
+      const totalSec = 12;
+      const act1EndSec = 4;
+      const act2EndSec = 8;
 
       bpmFrom = bpmFrom || 124;
       bpmTo = bpmTo || 124;
       const now = audioCtx.currentTime + 0.05;
-      const absDiff = Math.abs(bpmTo - bpmFrom);
+      const absDiff = effectiveBpmDiff(bpmFrom, bpmTo);
       const midBpm = Math.round((bpmFrom + bpmTo) / 2);
+
+      const currTrackObj = playlist[currentIndex];
+      const nextTrackObj = playlist[nextIndex];
+      const plan = computeTransitionPlan(currTrackObj, nextTrackObj);
+      const isRisePreset = plan.preset === 'RISE';
 
       const dspPill = document.getElementById('dspPill');
       dspPill.className = 'pill active-amber';
@@ -3065,28 +3256,37 @@
       let lastActLabel = '';
 
       // -----------------------------------------------------------------------
-      // A) FADE-OUT INTERCALADO DA FAIXA A (10s -> 22s) + FADE-IN DA FAIXA B (14s -> 30s)
+      // A) CURVA DE VOLUME + EQ/FILTRO (12s: A faz fade-out 0->8s, B entra aos 5s->12s)
       // -----------------------------------------------------------------------
       const startMs = performance.now();
-      const act1Ms = act1EndSec * 1000;
-      const totalMs = totalSec * 1000;
-      const fadeOutEndMs = 22000;
-      const trackBStartMs = 14000;
+      const act1Ms = act1EndSec * 1000;      // 4000ms
+      const totalMs = totalSec * 1000;       // 12000ms
+      const fadeOutEndMs = 8000;             // 8s
+      const trackBStartMs = 5000;            // Música B entra aos 5s (cross real de 3s + entrega)
+
+      // Curva de filtro/EQ estilo DJ (bass-swap suave no FADE, sweep mais aberto no RISE)
+      if (tabFilter) {
+        tabFilter.frequency.cancelScheduledValues(now);
+        tabFilter.frequency.setValueAtTime(20000, now);
+        tabFilter.frequency.exponentialRampToValueAtTime(isRisePreset ? 1200 : 2800, now + 4.8);
+        tabFilter.frequency.setValueAtTime(isRisePreset ? 1800 : 4500, now + 5.1);
+        tabFilter.frequency.exponentialRampToValueAtTime(20000, now + 10.5);
+      }
 
       activeFadeInterval = setInterval(() => {
         const elapsedMs = performance.now() - startMs;
         const tCur = Math.min(totalSec, elapsedMs / 1000);
 
-        let actName = `0-10s • BEAT MÚSICA A (${bpmFrom} BPM)`;
+        let actName = `0-4s • ${plan.preset} • BEAT A (${bpmFrom} BPM)`;
         let thumbPct = 14;
         if (tCur >= act1EndSec && tCur < act2EndSec) {
-          actName = `10-20s • BEAT TRANSITÓRIO • MID ${midBpm} BPM`;
-          thumbPct = 14 + ((tCur - act1EndSec) / 10) * 48;
+          actName = `4-8s • ${plan.preset} • CROSS MID ${midBpm} BPM`;
+          thumbPct = 14 + ((tCur - act1EndSec) / 4) * 48;
         } else if (tCur >= act2EndSec) {
-          actName = `20-30s • BEAT MÚSICA B (${bpmTo} BPM)`;
-          thumbPct = 62 + Math.min(1, (tCur - act2EndSec) / 10) * 24;
+          actName = `8-12s • ${plan.preset} • DROP B (${bpmTo} BPM)`;
+          thumbPct = 62 + Math.min(1, (tCur - act2EndSec) / 4) * 24;
         } else {
-          thumbPct = 14 + (tCur / 10) * 6;
+          thumbPct = 14 + (tCur / 4) * 8;
         }
 
         const cfEl = document.getElementById('crossfaderThumb');
@@ -3098,35 +3298,40 @@
 
         let vol;
         if (elapsedMs < act1Ms) {
-          vol = 1.0 * volDeckA;
+          // 0s -> 4s: Música A começa a ceder espaço suavemente (100% -> 72%)
+          const p0 = elapsedMs / act1Ms;
+          vol = (1.0 - p0 * 0.28) * volDeckA;
         } else if (elapsedMs < trackBStartMs) {
+          // 4s -> 5s: Música A desce para o ponto de swap (72% -> 42%)
           const pOut1 = (elapsedMs - act1Ms) / (trackBStartMs - act1Ms);
-          vol = (1.0 - pOut1 * 0.65) * volDeckA;
+          vol = (0.72 - pOut1 * 0.30) * volDeckA;
         } else if (!startedTrackB) {
+          // 5s: Dispara a Música B em fade-in suave
           startedTrackB = true;
-          vol = 0.14 * volDeckB;
+          vol = 0.22 * volDeckB;
           setSpotifySdkVolume(vol);
           if (isSimulating || !webDeviceId) {
-            tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, vol), audioCtx.currentTime, 0.06);
+            tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, vol), audioCtx.currentTime, 0.05);
           }
           advanceToNextTrack();
           return;
         } else {
+          // 5s -> 12s: Fade-in da Música B até 100%
           const pIn = Math.min(1, (elapsedMs - trackBStartMs) / (totalMs - trackBStartMs));
-          vol = (0.14 + Math.pow(pIn, 0.85) * 0.86) * volDeckB;
+          vol = (0.22 + Math.pow(pIn, isRisePreset ? 0.78 : 0.92) * 0.78) * volDeckB;
         }
         setSpotifySdkVolume(vol);
         if (isSimulating || !webDeviceId) {
-          tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, vol), audioCtx.currentTime, 0.06);
+          tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, vol), audioCtx.currentTime, 0.05);
         }
         if (tabDelayGain) {
-          const dly = elapsedMs >= act1Ms && elapsedMs < fadeOutEndMs ? 0.12 : 0.0;
-          tabDelayGain.gain.setTargetAtTime(dly, audioCtx.currentTime, 0.08);
+          const dly = elapsedMs >= act1Ms && elapsedMs < fadeOutEndMs ? (isRisePreset ? 0.16 : 0.09) : 0.0;
+          tabDelayGain.gain.setTargetAtTime(dly, audioCtx.currentTime, 0.06);
         }
-      }, 80);
+      }, 60);
 
       // -----------------------------------------------------------------------
-      // B) CAMADAS FREESOUND (beats / loops / grooves / FX) — se já pré-carregadas
+      // B) CAMADAS FREESOUND (beats / loops / grooves / FX) — 12s
       // -----------------------------------------------------------------------
       const prep = prepareTransitionSamples(bpmFrom, bpmTo);
       const s = (prep && prep.samples) || {};
@@ -3134,36 +3339,35 @@
       const covered = { act1: false, act2: false, act3: false };
 
       if (s.drumsA) {
-        scheduleFreesoundLoop(s.drumsA, now, 0, act1EndSec + 1, bpmFrom, bpmFrom,
-          [[1.5, 0.42 * volDeckA], [act1EndSec - 0.5, 0.55 * volDeckA], [act1EndSec + 1, 0.0001]]);
+        scheduleFreesoundLoop(s.drumsA, now, 0, act1EndSec + 0.6, bpmFrom, bpmFrom,
+          [[0.8, 0.40 * volDeckA], [act1EndSec - 0.3, 0.52 * volDeckA], [act1EndSec + 0.6, 0.0001]]);
         covered.act1 = true;
       }
       if (s.drumsMid) {
-        // Rampa de BPM A -> B passando pelo BPM intermediário no meio do ato
-        scheduleFreesoundLoop(s.drumsMid, now, act1EndSec - 0.5, act2EndSec + 0.5, bpmFrom, bpmTo,
-          [[act1EndSec - 0.5, 0.0001], [act1EndSec + 0.5, 0.5], [act2EndSec - 1, 0.5], [act2EndSec + 0.5, 0.0001]]);
+        scheduleFreesoundLoop(s.drumsMid, now, act1EndSec - 0.4, act2EndSec + 0.4, bpmFrom, bpmTo,
+          [[act1EndSec - 0.4, 0.0001], [act1EndSec + 0.4, 0.50], [act2EndSec - 0.4, 0.50], [act2EndSec + 0.4, 0.0001]]);
         covered.act2 = true;
       }
       if (s.groove && absDiff <= 18) {
         scheduleFreesoundLoop(s.groove, now, act1EndSec, act2EndSec, bpmFrom, bpmTo,
-          [[act1EndSec, 0.0001], [act1EndSec + 2, 0.28], [act2EndSec - 2, 0.28], [act2EndSec, 0.0001]]);
+          [[act1EndSec, 0.0001], [act1EndSec + 0.9, 0.28], [act2EndSec - 0.9, 0.28], [act2EndSec, 0.0001]]);
       }
       if (s.riser) {
-        const riserDur = Math.min(8, s.riser.buffer.duration);
-        const src = scheduleOneShot(s.riser, now + act2EndSec - riserDur, 0.32);
+        const riserDur = Math.min(isRisePreset ? 5.0 : 3.2, s.riser.buffer.duration);
+        const src = scheduleOneShot(s.riser, now + act2EndSec - riserDur, isRisePreset ? 0.38 : 0.22);
         src.stop(now + act2EndSec + 0.1);
       }
       if (s.impact) {
-        scheduleOneShot(s.impact, now + act2EndSec, 0.38);
+        scheduleOneShot(s.impact, now + act2EndSec, isRisePreset ? 0.40 : 0.26);
       }
       if (s.drumsB) {
-        scheduleFreesoundLoop(s.drumsB, now, act2EndSec - 0.5, totalSec, bpmTo, bpmTo,
-          [[act2EndSec - 0.5, 0.0001], [act2EndSec + 0.3, 0.55 * volDeckB], [totalSec - 1, 0.0001]]);
+        scheduleFreesoundLoop(s.drumsB, now, act2EndSec - 0.4, totalSec, bpmTo, bpmTo,
+          [[act2EndSec - 0.4, 0.0001], [act2EndSec + 0.3, 0.52 * volDeckB], [totalSec - 0.5, 0.0001]]);
         covered.act3 = true;
       }
 
       // -----------------------------------------------------------------------
-      // C) SEQUENCIADOR SINTÉTICO v1.35 (fallback para atos sem sample Freesound)
+      // C) SEQUENCIADOR SINTÉTICO (fallback para fases sem sample Freesound)
       // -----------------------------------------------------------------------
       const outgoingKickHz = extractedBeatProfile.kickFreqHz || 58;
       const incomingKickHz = 48 + ((nextIndex * 13 + bpmTo) % 24);
@@ -3182,25 +3386,25 @@
         let currentBpm, activeHz, beatLoudness, includeBassGroove = true, skip;
 
         if (relSec < act1EndSec) {
-          const p1 = relSec / 10;
+          const p1 = relSec / act1EndSec;
           currentBpm = bpmFrom;
           activeHz = outgoingKickHz;
-          beatLoudness = 0.65 + 0.20 * Math.sin(p1 * Math.PI * 0.5);
+          beatLoudness = 0.62 + 0.18 * Math.sin(p1 * Math.PI * 0.5);
           skip = covered.act1;
         } else if (relSec < act2EndSec) {
-          const p2 = (relSec - act1EndSec) / 10;
+          const p2 = (relSec - act1EndSec) / (act2EndSec - act1EndSec);
           currentBpm = bpmFrom + (bpmTo - bpmFrom) * p2;
           const neutralMix = 0.65 + 0.35 * Math.sin(p2 * Math.PI);
           const baseBlend = outgoingKickHz * (1 - p2) + incomingKickHz * p2;
           activeHz = baseBlend * (1 - neutralMix) + neutralKickHz * neutralMix;
-          beatLoudness = 0.62;
+          beatLoudness = 0.60;
           includeBassGroove = absDiff <= 18;
           skip = covered.act2;
         } else {
-          const p3 = (relSec - act2EndSec) / 10;
+          const p3 = (relSec - act2EndSec) / (totalSec - act2EndSec);
           currentBpm = bpmTo;
           activeHz = incomingKickHz;
-          beatLoudness = Math.max(0.02, 0.78 * Math.pow(1 - p3, 1.35));
+          beatLoudness = Math.max(0.02, 0.74 * Math.pow(1 - p3, 1.35));
           includeBassGroove = p3 < 0.75;
           skip = covered.act3;
         }
@@ -3359,7 +3563,7 @@
           for (let i = 0; i < videoIds.length; i++) {
             const vid = videoIds[i];
             const title = `Faixa YouTube #${i + 1}`;
-            const bpm = fallbackDeterministicBpm(vid + '_' + i);
+            const fb = fallbackDeterministicFeatures(vid + '_' + i);
             loaded.push({
               provider: 'youtube',
               ytPlaylistId: cleanListId,
@@ -3367,14 +3571,16 @@
               name: title,
               artist: 'YouTube Playlist',
               durationSec: 180,
-              bpm,
+              bpm: fb.bpm,
+              camelot: fb.camelot,
+              energy: fb.energy,
               source: 'youtube'
             });
           }
         } else {
           // Cria fila inicial vinculada ao listId para reprodução via IFrame Player mesmo antes da lista de IDs expor
           for (let i = 0; i < 12; i++) {
-            const bpm = fallbackDeterministicBpm(`${cleanListId}_${i}`);
+            const fb = fallbackDeterministicFeatures(`${cleanListId}_${i}`);
             loaded.push({
               provider: 'youtube',
               ytPlaylistId: cleanListId,
@@ -3382,7 +3588,9 @@
               name: `Faixa YouTube #${i + 1}`,
               artist: 'YouTube Playlist',
               durationSec: 180,
-              bpm,
+              bpm: fb.bpm,
+              camelot: fb.camelot,
+              energy: fb.energy,
               source: 'youtube'
             });
           }
@@ -3441,6 +3649,8 @@
             artist: (t.artists || []).map(a => a.name).join(', '),
             durationSec: Math.round((t.duration_ms || 180000) / 1000),
             bpm: result.bpm,
+            camelot: result.camelot,
+            energy: result.energy,
             source: result.source
           });
           if (result.source === 'acousticbrainz' || result.source === 'fallback') {
@@ -3459,9 +3669,7 @@
 
     function setPlaylist(tracks, demoMode) {
       const canSortByBpm = tracks.length > 1 && tracks.every(t => t.provider !== 'youtube' || Boolean(t.videoId));
-      playlist = canSortByBpm
-        ? [...tracks].sort((a, b) => (a.bpm || 120) - (b.bpm || 120))
-        : tracks;
+      playlist = canSortByBpm ? optimizePlaylistOrder(tracks) : tracks;
       currentIndex = 0;
       nextIndex = playlist.length > 1 ? 1 : 0;
       trackElapsedSec = 0;
@@ -3501,14 +3709,16 @@
         const isCurr = idx === currentIndex;
         const isNxt = idx === nextIndex;
         const cls = isCurr ? 'is-current' : (isNxt ? 'is-next' : '');
+        const camTag = t.camelot ? ` • ${t.camelot}` : '';
+        const enTag = typeof t.energy === 'number' ? ` • E${Math.round(t.energy * 100)}%` : '';
         const tag = isCurr
           ? '<span class="q-tag curr">TOCANDO</span>'
-          : (isNxt ? '<span class="q-tag next">PRÓXIMA</span>' : `<span class="mono" style="color:var(--muted);font-size:0.74rem;">${t.bpm} BPM</span>`);
+          : (isNxt ? '<span class="q-tag next">PRÓXIMA</span>' : `<span class="mono" style="color:var(--muted);font-size:0.74rem;">${t.bpm} BPM${camTag}${enTag}</span>`);
         return `
           <div class="queue-item ${cls}" onclick="selectAsNext(${idx})">
             <div>
               <strong style="color:${isCurr ? 'var(--cyan)' : (isNxt ? 'var(--acid)' : '#F1F5F9')}">${idx + 1}. ${t.name}</strong>
-              <span style="color:var(--muted); margin-left:6px;">— ${t.artist} (${t.bpm} BPM)</span>
+              <span style="color:var(--muted); margin-left:6px;">— ${t.artist} (${t.bpm} BPM${camTag}${enTag})</span>
             </div>
             <div>${tag}</div>
           </div>
@@ -3698,12 +3908,12 @@
                 trackAvgRms = trackAvgRms === 0 ? rms : (trackAvgRms * (1 - alpha) + rms * alpha);
               }
 
-              if (remaining <= 65 && remaining > 30 && trackAvgRms > 0.035) {
+              if (remaining <= 45 && remaining > 12 && trackAvgRms > 0.035) {
                 if (rms < trackAvgRms * 0.48) {
                   fadeOutHoldTicks++;
                   if (fadeOutHoldTicks >= 6) {
                     isTransitioning = true;
-                    triggerTransitionBridge(curr.bpm, next.bpm, 30, 'FADE-OUT');
+                    triggerTransitionBridge(curr.bpm, next.bpm, 12, 'FADE-OUT');
                     return;
                   }
                 } else {
@@ -3712,10 +3922,10 @@
               }
             }
 
-            // Gatilho automático 30s antes do fim
-            if (!isTransitioning && remaining <= 30) {
+            // Gatilho automático 12s antes do fim (crossfade DJ de 12s)
+            if (!isTransitioning && remaining <= 12) {
               isTransitioning = true;
-              triggerTransitionBridge(curr.bpm, next.bpm, 30, 'AUTO');
+              triggerTransitionBridge(curr.bpm, next.bpm, 12, 'AUTO');
             }
           }, 250);
         }
@@ -3737,7 +3947,7 @@
       isTransitioning = true;
       const curr = playlist[currentIndex];
       const next = playlist[nextIndex];
-      triggerTransitionBridge(curr.bpm, next.bpm, 30, 'MANUAL');
+      triggerTransitionBridge(curr.bpm, next.bpm, 12, 'MANUAL');
     };
 
     function formatTime(sec) {
