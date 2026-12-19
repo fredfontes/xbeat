@@ -1681,7 +1681,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.42</span>
+        <span class="version-tag mono">v1.43</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1753,7 +1753,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.42</span>
+        <span class="version-tag mono">v1.43</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -2545,7 +2545,9 @@
                 map[spId] = {
                   bpm: Math.round(item.tempo),
                   camelot: pitchClassModeToCamelot(item.key, item.mode),
-                  energy: typeof item.energy === 'number' ? Number(item.energy.toFixed(2)) : null
+                  energy: typeof item.energy === 'number' ? Number(item.energy.toFixed(2)) : null,
+                  instrumentalness: typeof item.instrumentalness === 'number' ? Number(item.instrumentalness.toFixed(2)) : null,
+                  speechiness: typeof item.speechiness === 'number' ? Number(item.speechiness.toFixed(2)) : null
                 };
               }
             }
@@ -2626,6 +2628,8 @@
         bpm: typeof raw === 'number' ? raw : (raw?.bpm || fb.bpm),
         camelot: (raw && raw.camelot) || fb.camelot,
         energy: typeof raw?.energy === 'number' ? raw.energy : fb.energy,
+        instrumentalness: typeof raw?.instrumentalness === 'number' ? raw.instrumentalness : 0.25,
+        speechiness: typeof raw?.speechiness === 'number' ? raw.speechiness : 0.08,
         source
       });
 
@@ -2822,7 +2826,49 @@
       }
     }
 
-    // Classifica o estilo/regra da transição com base em BPM, Camelot e Curva de Energia (presets FADE vs RISE)
+    // Calcula duração da transição guiada por compassos (4 a 8 compassos) entre 3s e 12s (fallback 12s)
+    function computeBarGuidedTransition(bpmFrom, bpmTo) {
+      const validFrom = typeof bpmFrom === 'number' && bpmFrom >= 50 && bpmFrom <= 220;
+      const validTo = typeof bpmTo === 'number' && bpmTo >= 50 && bpmTo <= 220;
+      if (!validFrom && !validTo) {
+        return { totalSec: 12, bars: 4, barSec: 3, isFallback: true };
+      }
+      const refBpm = validFrom && validTo
+        ? Math.round((bpmFrom + bpmTo) / 2)
+        : (validFrom ? bpmFrom : bpmTo);
+      const barSec = 240 / Math.max(50, refBpm); // 4 tempos (4/4) = 4 * (60 / bpm)
+
+      // Prioriza fraseamento natural de DJ (8 compassos se <= 12s, senão 4 compassos se entre 3s e 12s)
+      for (const bars of [8, 4]) {
+        const dur = bars * barSec;
+        if (dur >= 3.0 && dur <= 12.0) {
+          return { totalSec: Number(dur.toFixed(2)), bars, barSec, isFallback: false };
+        }
+      }
+      // Se 4 compassos passar de 12s (BPM < 80) ou 8 compassos < 3s, ajusta entre 3s e 12s
+      const clamped = Number(Math.max(3.0, Math.min(12.0, 4 * barSec)).toFixed(2));
+      return { totalSec: clamped, bars: Math.max(2, Math.round(clamped / barSec)), barSec, isFallback: false };
+    }
+
+    // Mede presença vocal em tempo real (banda 300 Hz - 3.4 kHz vs espectro total) para evitar vocal sobre vocal
+    function measureVocalRatio() {
+      if (!audioCtx || !meterAnalyser || !meterFreqData || !tabSource) return 0;
+      meterAnalyser.getByteFrequencyData(meterFreqData);
+      const nyquist = audioCtx.sampleRate / 2;
+      const binHz = nyquist / meterFreqData.length;
+      const vStart = Math.max(1, Math.floor(300 / binHz));
+      const vEnd = Math.min(meterFreqData.length - 1, Math.ceil(3400 / binHz));
+      let vocalSum = 0;
+      let totalSum = 0;
+      for (let i = 1; i < meterFreqData.length; i++) {
+        const val = meterFreqData[i];
+        totalSum += val;
+        if (i >= vStart && i <= vEnd) vocalSum += val;
+      }
+      return totalSum > 40 ? (vocalSum / totalSum) : 0;
+    }
+
+    // Classifica o estilo/regra da transição com base em BPM/compassos, Camelot, Energia e Vocais
     function computeTransitionPlan(currTrack, nextTrack) {
       const bpmFrom = currTrack?.bpm || 124;
       const bpmTo = nextTrack?.bpm || 124;
@@ -2835,19 +2881,28 @@
       const eFrom = typeof currTrack?.energy === 'number' ? currTrack.energy : 0.65;
       const eTo = typeof nextTrack?.energy === 'number' ? nextTrack.energy : 0.65;
       const deltaE = eTo - eFrom;
+      const timing = computeBarGuidedTransition(currTrack?.bpm, nextTrack?.bpm);
+
+      // Evita choque de vocal sobre vocal quando ambas as faixas são pouco instrumentais
+      const currIsVocal = (typeof currTrack?.instrumentalness === 'number' ? currTrack.instrumentalness : 0.25) < 0.35;
+      const nextIsVocal = (typeof nextTrack?.instrumentalness === 'number' ? nextTrack.instrumentalness : 0.25) < 0.35;
+      const vocalClashRisk = currIsVocal && nextIsVocal;
 
       // Preset estilo DJ: RISE quando sobe energia ou faz energy boost; FADE quando mantém/desce suavemente
       const preset = (deltaE > 0.08 || (camDist === 2 && deltaE >= 0)) ? 'RISE' : 'FADE';
       const sign = diff >= 0 ? '+' : '';
       const eSign = deltaE >= 0 ? '+' : '';
       const ePct = Math.round(deltaE * 100);
+      const barTag = `${timing.bars}c (${timing.totalSec.toFixed(1)}s)`;
 
       if (absDiff <= 5 && camDist <= 1) {
         return {
           ruleCode: 'BEAT_LOCK',
           preset,
-          shortLabel: `${preset} 12s • ${camFrom}→${camTo} (${camLabel}) • ${sign}${diff} BPM • E ${eSign}${ePct}%`,
-          fullLabel: `${preset} 12s • BEAT LOCK (${sign}${diff} BPM) • ${camFrom}→${camTo}`,
+          timing,
+          vocalClashRisk,
+          shortLabel: `${preset} ${barTag} • ${camFrom}→${camTo} (${camLabel}) • ${sign}${diff} BPM • E ${eSign}${ePct}%`,
+          fullLabel: `${preset} ${barTag} • BEAT LOCK (${sign}${diff} BPM) • ${camFrom}→${camTo}`,
           neutralRatio: 0.25,
           fxIntensity: preset === 'RISE' ? 0.55 : 0.35
         };
@@ -2855,8 +2910,10 @@
         return {
           ruleCode: 'BPM_RAMP_HYBRID',
           preset,
-          shortLabel: `${preset} 12s • ${camFrom}→${camTo} • RAMPA ${sign}${diff} BPM • E ${eSign}${ePct}%`,
-          fullLabel: `${preset} 12s • BPM RAMP (${bpmFrom}→${bpmTo}) • ${camFrom}→${camTo}`,
+          timing,
+          vocalClashRisk,
+          shortLabel: `${preset} ${barTag} • ${camFrom}→${camTo} • RAMPA ${sign}${diff} BPM • E ${eSign}${ePct}%`,
+          fullLabel: `${preset} ${barTag} • BPM RAMP (${bpmFrom}→${bpmTo}) • ${camFrom}→${camTo}`,
           neutralRatio: 0.55,
           fxIntensity: preset === 'RISE' ? 0.65 : 0.45
         };
@@ -2864,8 +2921,10 @@
         return {
           ruleCode: 'ECHO_BRIDGE_NEUTRAL',
           preset: 'RISE',
-          shortLabel: `RISE 12s • ${camFrom}→${camTo} • PONTE ${sign}${diff} BPM • E ${eSign}${ePct}%`,
-          fullLabel: `RISE 12s • ECHO WASH (${bpmFrom}→${bpmTo}) • ${camFrom}→${camTo}`,
+          timing,
+          vocalClashRisk,
+          shortLabel: `RISE ${barTag} • ${camFrom}→${camTo} • PONTE ${sign}${diff} BPM • E ${eSign}${ePct}%`,
+          fullLabel: `RISE ${barTag} • ECHO WASH (${bpmFrom}→${bpmTo}) • ${camFrom}→${camTo}`,
           neutralRatio: 0.85,
           fxIntensity: 0.70
         };
@@ -2874,6 +2933,8 @@
     let audioCtx = null;
     let tabSource = null;
     let tabFilter = null;
+    let tabLowCutFilter = null;
+    let tabVocalDipFilter = null;
     let tabDelay = null;
     let tabDelayGain = null;
     let tabMasterGain = null;
@@ -2958,6 +3019,19 @@
         tabFilter.type = 'lowpass';
         tabFilter.frequency.value = 20000;
 
+        // EQ High-Pass dedicado para cortar graves da faixa que sai (Bass Swap real de DJ)
+        tabLowCutFilter = audioCtx.createBiquadFilter();
+        tabLowCutFilter.type = 'highpass';
+        tabLowCutFilter.frequency.value = 20;
+        tabLowCutFilter.Q.value = 0.7;
+
+        // EQ Dip na banda vocal (1.4 kHz) para evitar vocal sobre vocal durante a saída
+        tabVocalDipFilter = audioCtx.createBiquadFilter();
+        tabVocalDipFilter.type = 'peaking';
+        tabVocalDipFilter.frequency.value = 1400;
+        tabVocalDipFilter.Q.value = 1.2;
+        tabVocalDipFilter.gain.value = 0;
+
         tabDelay = audioCtx.createDelay(2.0);
         tabDelay.delayTime.value = 0.375;
         tabDelayGain = audioCtx.createGain();
@@ -3004,8 +3078,10 @@
           ringFilledSamples = Math.min(len, ringFilledSamples + inL.length);
         };
 
-        tabFilter.connect(tabMasterGain);
-        tabFilter.connect(tabDelay);
+        tabFilter.connect(tabLowCutFilter);
+        tabLowCutFilter.connect(tabVocalDipFilter);
+        tabVocalDipFilter.connect(tabMasterGain);
+        tabVocalDipFilter.connect(tabDelay);
         tabDelay.connect(tabDelayGain);
         tabDelayGain.connect(tabDelay);
         tabDelayGain.connect(tabMasterGain);
@@ -3216,30 +3292,35 @@
     }
 
     // =========================================================================
-    // ENGINE DJ 12s (3 FASES DE 4s) — PRESETS FADE / RISE + EQ + FREESOUND:
-    // - 0s -> 4s:  Beat da Música A (BPM A) + início suave de EQ/fade-out da A.
-    // - 4s -> 8s:  Cross harmonizado no BPM intermediário (loop + groove Freesound
-    //              com rampa A -> B + riser no preset RISE); Música B entra aos 5s.
-    // - 8s -> 12s: Impacto + beat da Música B (BPM B) saindo suavemente enquanto
-    //              a Música B assume 100% da pista. Sem repetição da música A.
+    // ENGINE DJ POR COMPASSOS (4-8 COMPASSOS, 3s A 12s; FALLBACK 12s):
+    // - Fase 1 (0 -> 30%):   Beat da Música A + corte progressivo de graves (EQ Low-Cut)
+    //                        e atenuação vocal se houver risco de vocal sobre vocal.
+    // - Fase 2 (30% -> 70%): Cross harmonizado no BPM intermediário (loop/groove Freesound
+    //                        + riser no preset RISE); Música B entra no swap (42%) já com
+    //                        graves liberados (Bass Swap limpo, sem dois bumbos brigando!).
+    // - Fase 3 (70% -> 100%): Impacto + beat da Música B saindo suavemente até 100%.
     // =========================================================================
-    function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = 12, reason = 'AUTO') {
+    function triggerTransitionBridge(bpmFrom, bpmTo, durationSec = null, reason = 'AUTO') {
       initAudioContext();
       if (activeFadeInterval) clearInterval(activeFadeInterval);
 
-      const totalSec = 12;
-      const act1EndSec = 4;
-      const act2EndSec = 8;
+      const currTrackObj = playlist[currentIndex];
+      const nextTrackObj = playlist[nextIndex];
+      const plan = computeTransitionPlan(currTrackObj, nextTrackObj);
+      const timing = plan.timing || computeBarGuidedTransition(bpmFrom, bpmTo);
+
+      const totalSec = (typeof durationSec === 'number' && durationSec >= 3 && durationSec <= 12)
+        ? durationSec
+        : timing.totalSec;
+      const act1EndSec = Number((totalSec * 0.30).toFixed(2));
+      const act2EndSec = Number((totalSec * 0.70).toFixed(2));
+      const swapSec = Number((totalSec * (plan.vocalClashRisk ? 0.45 : 0.42)).toFixed(2));
 
       bpmFrom = bpmFrom || 124;
       bpmTo = bpmTo || 124;
       const now = audioCtx.currentTime + 0.05;
       const absDiff = effectiveBpmDiff(bpmFrom, bpmTo);
       const midBpm = Math.round((bpmFrom + bpmTo) / 2);
-
-      const currTrackObj = playlist[currentIndex];
-      const nextTrackObj = playlist[nextIndex];
-      const plan = computeTransitionPlan(currTrackObj, nextTrackObj);
       const isRisePreset = plan.preset === 'RISE';
 
       const dspPill = document.getElementById('dspPill');
@@ -3256,59 +3337,77 @@
       let lastActLabel = '';
 
       // -----------------------------------------------------------------------
-      // A) CURVA DE VOLUME + EQ/FILTRO (12s: A faz fade-out 0->8s, B entra aos 5s->12s)
+      // A) BASS SWAP (EQ LOW-CUT NA FAIXA A) + DIP VOCAL + CURVA DE VOLUME
       // -----------------------------------------------------------------------
       const startMs = performance.now();
-      const act1Ms = act1EndSec * 1000;      // 4000ms
-      const totalMs = totalSec * 1000;       // 12000ms
-      const fadeOutEndMs = 8000;             // 8s
-      const trackBStartMs = 5000;            // Música B entra aos 5s (cross real de 3s + entrega)
+      const act1Ms = act1EndSec * 1000;
+      const totalMs = totalSec * 1000;
+      const fadeOutEndMs = act2EndSec * 1000;
+      const trackBStartMs = swapSec * 1000;
 
-      // Curva de filtro/EQ estilo DJ (bass-swap suave no FADE, sweep mais aberto no RISE)
+      // 1) Corta os graves da faixa que sai (20Hz -> 260/320Hz) e libera instantaneamente na entrada da B (Bass Swap!)
+      if (tabLowCutFilter) {
+        tabLowCutFilter.frequency.cancelScheduledValues(now);
+        tabLowCutFilter.frequency.setValueAtTime(20, now);
+        tabLowCutFilter.frequency.exponentialRampToValueAtTime(isRisePreset ? 320 : 260, now + Math.max(0.5, swapSec - 0.15));
+        tabLowCutFilter.frequency.setValueAtTime(20, now + swapSec + 0.05);
+      }
+
+      // 2) Evita choque de vocal sobre vocal atenuando médios vocais (1.4 kHz) na saída da Música A
+      if (tabVocalDipFilter) {
+        tabVocalDipFilter.gain.cancelScheduledValues(now);
+        tabVocalDipFilter.gain.setValueAtTime(0, now);
+        if (plan.vocalClashRisk || measureVocalRatio() > 0.40) {
+          tabVocalDipFilter.gain.linearRampToValueAtTime(-6.5, now + Math.max(0.4, act1EndSec));
+          tabVocalDipFilter.gain.setValueAtTime(-6.5, now + swapSec);
+          tabVocalDipFilter.gain.linearRampToValueAtTime(0, now + swapSec + 0.4);
+        }
+      }
+
+      // 3) Curva de filtro High-Cut suave no preset RISE
       if (tabFilter) {
         tabFilter.frequency.cancelScheduledValues(now);
         tabFilter.frequency.setValueAtTime(20000, now);
-        tabFilter.frequency.exponentialRampToValueAtTime(isRisePreset ? 1200 : 2800, now + 4.8);
-        tabFilter.frequency.setValueAtTime(isRisePreset ? 1800 : 4500, now + 5.1);
-        tabFilter.frequency.exponentialRampToValueAtTime(20000, now + 10.5);
+        tabFilter.frequency.exponentialRampToValueAtTime(isRisePreset ? 1800 : 6000, now + Math.max(0.5, swapSec - 0.1));
+        tabFilter.frequency.setValueAtTime(isRisePreset ? 2600 : 8000, now + swapSec + 0.05);
+        tabFilter.frequency.exponentialRampToValueAtTime(20000, now + totalSec * 0.9);
       }
+
+      const barLabel = `${timing.bars}c/${totalSec.toFixed(1)}s`;
 
       activeFadeInterval = setInterval(() => {
         const elapsedMs = performance.now() - startMs;
         const tCur = Math.min(totalSec, elapsedMs / 1000);
 
-        let actName = `0-4s • ${plan.preset} • BEAT A (${bpmFrom} BPM)`;
+        let actName = `${plan.preset} ${barLabel} • BASS-CUT A (${bpmFrom})`;
         let thumbPct = 14;
         if (tCur >= act1EndSec && tCur < act2EndSec) {
-          actName = `4-8s • ${plan.preset} • CROSS MID ${midBpm} BPM`;
-          thumbPct = 14 + ((tCur - act1EndSec) / 4) * 48;
+          actName = `${plan.preset} ${barLabel} • CROSS MID ${midBpm} BPM`;
+          thumbPct = 14 + ((tCur - act1EndSec) / Math.max(0.5, act2EndSec - act1EndSec)) * 48;
         } else if (tCur >= act2EndSec) {
-          actName = `8-12s • ${plan.preset} • DROP B (${bpmTo} BPM)`;
-          thumbPct = 62 + Math.min(1, (tCur - act2EndSec) / 4) * 24;
+          actName = `${plan.preset} ${barLabel} • DROP B (${bpmTo})`;
+          thumbPct = 62 + Math.min(1, (tCur - act2EndSec) / Math.max(0.5, totalSec - act2EndSec)) * 24;
         } else {
-          thumbPct = 14 + (tCur / 4) * 8;
+          thumbPct = 14 + (tCur / Math.max(0.5, act1EndSec)) * 8;
         }
 
         const cfEl = document.getElementById('crossfaderThumb');
         if (cfEl) cfEl.style.left = `${thumbPct.toFixed(1)}%`;
         if (actName !== lastActLabel) {
           lastActLabel = actName;
-          document.getElementById('dspState').textContent = `[${prefix}] ${actName} (${bpmFrom}→${bpmTo})${usingFreesound ? ' • FREESOUND' : ' • SYNTH'}`;
+          document.getElementById('dspState').textContent = `[${prefix}] ${actName}${usingFreesound ? ' • FREESOUND' : ' • SYNTH'}`;
         }
 
         let vol;
         if (elapsedMs < act1Ms) {
-          // 0s -> 4s: Música A começa a ceder espaço suavemente (100% -> 72%)
-          const p0 = elapsedMs / act1Ms;
-          vol = (1.0 - p0 * 0.28) * volDeckA;
+          const p0 = elapsedMs / Math.max(1, act1Ms);
+          vol = (1.0 - p0 * 0.25) * volDeckA;
         } else if (elapsedMs < trackBStartMs) {
-          // 4s -> 5s: Música A desce para o ponto de swap (72% -> 42%)
-          const pOut1 = (elapsedMs - act1Ms) / (trackBStartMs - act1Ms);
-          vol = (0.72 - pOut1 * 0.30) * volDeckA;
+          const pOut1 = (elapsedMs - act1Ms) / Math.max(1, trackBStartMs - act1Ms);
+          vol = (0.75 - pOut1 * 0.35) * volDeckA;
         } else if (!startedTrackB) {
-          // 5s: Dispara a Música B em fade-in suave
           startedTrackB = true;
-          vol = 0.22 * volDeckB;
+          vol = 0.24 * volDeckB;
           setSpotifySdkVolume(vol);
           if (isSimulating || !webDeviceId) {
             tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, vol), audioCtx.currentTime, 0.05);
@@ -3316,53 +3415,53 @@
           advanceToNextTrack();
           return;
         } else {
-          // 5s -> 12s: Fade-in da Música B até 100%
-          const pIn = Math.min(1, (elapsedMs - trackBStartMs) / (totalMs - trackBStartMs));
-          vol = (0.22 + Math.pow(pIn, isRisePreset ? 0.78 : 0.92) * 0.78) * volDeckB;
+          const pIn = Math.min(1, (elapsedMs - trackBStartMs) / Math.max(1, totalMs - trackBStartMs));
+          vol = (0.24 + Math.pow(pIn, isRisePreset ? 0.78 : 0.92) * 0.76) * volDeckB;
         }
         setSpotifySdkVolume(vol);
         if (isSimulating || !webDeviceId) {
           tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, vol), audioCtx.currentTime, 0.05);
         }
         if (tabDelayGain) {
-          const dly = elapsedMs >= act1Ms && elapsedMs < fadeOutEndMs ? (isRisePreset ? 0.16 : 0.09) : 0.0;
+          const dly = elapsedMs >= act1Ms && elapsedMs < fadeOutEndMs ? (isRisePreset ? 0.16 : 0.08) : 0.0;
           tabDelayGain.gain.setTargetAtTime(dly, audioCtx.currentTime, 0.06);
         }
       }, 60);
 
       // -----------------------------------------------------------------------
-      // B) CAMADAS FREESOUND (beats / loops / grooves / FX) — 12s
+      // B) CAMADAS FREESOUND (beats / loops / grooves / FX) — sincronizadas aos compassos
       // -----------------------------------------------------------------------
       const prep = prepareTransitionSamples(bpmFrom, bpmTo);
       const s = (prep && prep.samples) || {};
       const usingFreesound = !!(s.drumsA || s.drumsMid || s.drumsB);
       const covered = { act1: false, act2: false, act3: false };
+      const xfade = Math.min(0.4, totalSec * 0.05);
 
       if (s.drumsA) {
-        scheduleFreesoundLoop(s.drumsA, now, 0, act1EndSec + 0.6, bpmFrom, bpmFrom,
-          [[0.8, 0.40 * volDeckA], [act1EndSec - 0.3, 0.52 * volDeckA], [act1EndSec + 0.6, 0.0001]]);
+        scheduleFreesoundLoop(s.drumsA, now, 0, act1EndSec + xfade, bpmFrom, bpmFrom,
+          [[Math.min(0.5, act1EndSec * 0.3), 0.38 * volDeckA], [Math.max(0.6, act1EndSec - xfade), 0.50 * volDeckA], [act1EndSec + xfade, 0.0001]]);
         covered.act1 = true;
       }
       if (s.drumsMid) {
-        scheduleFreesoundLoop(s.drumsMid, now, act1EndSec - 0.4, act2EndSec + 0.4, bpmFrom, bpmTo,
-          [[act1EndSec - 0.4, 0.0001], [act1EndSec + 0.4, 0.50], [act2EndSec - 0.4, 0.50], [act2EndSec + 0.4, 0.0001]]);
+        scheduleFreesoundLoop(s.drumsMid, now, Math.max(0, act1EndSec - xfade), act2EndSec + xfade, bpmFrom, bpmTo,
+          [[Math.max(0, act1EndSec - xfade), 0.0001], [act1EndSec + xfade, 0.48], [act2EndSec - xfade, 0.48], [act2EndSec + xfade, 0.0001]]);
         covered.act2 = true;
       }
-      if (s.groove && absDiff <= 18) {
+      if (s.groove && absDiff <= 18 && totalSec >= 5) {
         scheduleFreesoundLoop(s.groove, now, act1EndSec, act2EndSec, bpmFrom, bpmTo,
-          [[act1EndSec, 0.0001], [act1EndSec + 0.9, 0.28], [act2EndSec - 0.9, 0.28], [act2EndSec, 0.0001]]);
+          [[act1EndSec, 0.0001], [act1EndSec + 0.6, 0.26], [act2EndSec - 0.6, 0.26], [act2EndSec, 0.0001]]);
       }
       if (s.riser) {
-        const riserDur = Math.min(isRisePreset ? 5.0 : 3.2, s.riser.buffer.duration);
-        const src = scheduleOneShot(s.riser, now + act2EndSec - riserDur, isRisePreset ? 0.38 : 0.22);
+        const riserDur = Math.min(isRisePreset ? Math.min(5.0, act2EndSec) : Math.min(2.8, act2EndSec), s.riser.buffer.duration);
+        const src = scheduleOneShot(s.riser, now + act2EndSec - riserDur, isRisePreset ? 0.36 : 0.20);
         src.stop(now + act2EndSec + 0.1);
       }
       if (s.impact) {
-        scheduleOneShot(s.impact, now + act2EndSec, isRisePreset ? 0.40 : 0.26);
+        scheduleOneShot(s.impact, now + act2EndSec, isRisePreset ? 0.38 : 0.24);
       }
       if (s.drumsB) {
-        scheduleFreesoundLoop(s.drumsB, now, act2EndSec - 0.4, totalSec, bpmTo, bpmTo,
-          [[act2EndSec - 0.4, 0.0001], [act2EndSec + 0.3, 0.52 * volDeckB], [totalSec - 0.5, 0.0001]]);
+        scheduleFreesoundLoop(s.drumsB, now, Math.max(0, act2EndSec - xfade), totalSec, bpmTo, bpmTo,
+          [[Math.max(0, act2EndSec - xfade), 0.0001], [act2EndSec + xfade, 0.50 * volDeckB], [Math.max(act2EndSec + xfade + 0.1, totalSec - 0.3), 0.0001]]);
         covered.act3 = true;
       }
 
@@ -3476,6 +3575,14 @@
         const dropTime = audioCtx.currentTime;
         tabFilter.frequency.cancelScheduledValues(dropTime);
         tabFilter.frequency.setValueAtTime(20000, dropTime);
+        if (tabLowCutFilter) {
+          tabLowCutFilter.frequency.cancelScheduledValues(dropTime);
+          tabLowCutFilter.frequency.setValueAtTime(20, dropTime);
+        }
+        if (tabVocalDipFilter) {
+          tabVocalDipFilter.gain.cancelScheduledValues(dropTime);
+          tabVocalDipFilter.gain.setValueAtTime(0, dropTime);
+        }
         if (tabDelayGain) tabDelayGain.gain.setValueAtTime(0.0, dropTime);
         if (isSimulating || !webDeviceId) {
           tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, 1.0 * volDeckB), dropTime, 0.05);
@@ -3651,6 +3758,8 @@
             bpm: result.bpm,
             camelot: result.camelot,
             energy: result.energy,
+            instrumentalness: result.instrumentalness,
+            speechiness: result.speechiness,
             source: result.source
           });
           if (result.source === 'acousticbrainz' || result.source === 'fallback') {
@@ -3899,6 +4008,9 @@
             document.getElementById('timeLabel').textContent =
               `${formatTime(trackElapsedSec)} / ${formatTime(curr.durationSec)}`;
 
+            const dynTiming = computeBarGuidedTransition(curr.bpm, next.bpm);
+            const dynSec = dynTiming.totalSec;
+
             if (!isTransitioning && (tabSource || isSimulating)) {
               const rms = measureCurrentRms();
 
@@ -3908,12 +4020,14 @@
                 trackAvgRms = trackAvgRms === 0 ? rms : (trackAvgRms * (1 - alpha) + rms * alpha);
               }
 
-              if (remaining <= 45 && remaining > 12 && trackAvgRms > 0.035) {
-                if (rms < trackAvgRms * 0.48) {
+              if (remaining <= 45 && remaining > dynSec && trackAvgRms > 0.035) {
+                const vocalNow = measureVocalRatio();
+                // Evita disparar antecipadamente no meio de um vocal forte; prefere trechos instrumentais/outro
+                if (rms < trackAvgRms * 0.48 && vocalNow < 0.44) {
                   fadeOutHoldTicks++;
                   if (fadeOutHoldTicks >= 6) {
                     isTransitioning = true;
-                    triggerTransitionBridge(curr.bpm, next.bpm, 12, 'FADE-OUT');
+                    triggerTransitionBridge(curr.bpm, next.bpm, dynSec, 'FADE-OUT');
                     return;
                   }
                 } else {
@@ -3922,10 +4036,18 @@
               }
             }
 
-            // Gatilho automático 12s antes do fim (crossfade DJ de 12s)
-            if (!isTransitioning && remaining <= 12) {
+            // Gatilho automático guiado por compassos (3s-12s, fallback 12s), buscando janela instrumental
+            if (!isTransitioning && remaining <= dynSec + 3 && remaining > dynSec && tabSource) {
+              const vocalNow = measureVocalRatio();
+              if (vocalNow < 0.36) {
+                isTransitioning = true;
+                triggerTransitionBridge(curr.bpm, next.bpm, dynSec, 'AUTO');
+                return;
+              }
+            }
+            if (!isTransitioning && remaining <= dynSec) {
               isTransitioning = true;
-              triggerTransitionBridge(curr.bpm, next.bpm, 12, 'AUTO');
+              triggerTransitionBridge(curr.bpm, next.bpm, dynSec, 'AUTO');
             }
           }, 250);
         }
@@ -3947,7 +4069,7 @@
       isTransitioning = true;
       const curr = playlist[currentIndex];
       const next = playlist[nextIndex];
-      triggerTransitionBridge(curr.bpm, next.bpm, 12, 'MANUAL');
+      triggerTransitionBridge(curr.bpm, next.bpm, null, 'MANUAL');
     };
 
     function formatTime(sec) {

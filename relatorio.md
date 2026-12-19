@@ -1,6 +1,6 @@
 # Relatório do Projeto: xBeat (Auto-DJ Underground PWA)
 
-**Versão atual:** `v1.42`  
+**Versão atual:** `v1.43`  
 **Repositório / Base:** `fredfontes/xbeat` (`https://fredfontes.github.io/xbeat/`)  
 **Data de referência:** 14 de dezembro de 2026  
 
@@ -36,12 +36,12 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 
 ---
 
-## 4. Motor de Transição e Áudio (`v1.42` — Crossfade DJ 12s + Presets FADE/RISE + Freesound)
-- **Crossfade estilo DJ de 12 segundos (3 fases de 4s):** 0–4s beat da Música A + início de EQ/fade-out; 4–8s cross harmonizado no BPM intermediário com loop/groove do Freesound e troca para a Música B aos 5s; 8–12s impacto + entrega limpa para a Música B em 100%. **Sem repetição/loop de trechos da música anterior.**
-- **Presets automáticos `FADE` e `RISE` + EQ:** Escolhe `RISE` (riser + filtro mais dramático) quando há subida de energia ou *energy boost* na roda Camelot, e `FADE` (curva suave + *bass-swap* discreto) quando a energia se mantém ou entra em *cooldown*.
-- **Freesound API v2 (`FREESOUND_API_KEY`):** Busca loops reais de bateria (`drum loop`), groove de baixo (`bass groove loop`), riser e impacto filtrando por `bpm:[x TO y]`, baixa os previews MP3 (CORS liberado) e ajusta o `playbackRate` (`bpmAlvo / bpmSample`). Os samples da próxima transição são pré-carregados ao atualizar os decks.
-- **Fallback:** Se a Freesound falhar em algum trecho, o sequenciador sintético (kick/baixo/hi-hat) cobre automaticamente.
-- ReccoBeats e Sonovault seguem sendo usados **para resolver BPM, tom (Camelot) e energia**.
+## 4. Motor de Transição e Áudio (`v1.43` — Crossfade por Compassos 3–12s + Bass Swap + Anti-Vocal + Freesound)
+- **Duração guiada por BPM/compassos (4 a 8 compassos, 3s a 12s; fallback 12s):** Calcula `barSec = 240 / midBpm` e escolhe 4 ou 8 compassos entre **3s e 12s** (com fallback automático de **12s** se não houver BPM válido).
+- **Corte de graves da faixa que sai (Bass Swap real):** Filtro `highpass` dedicado (`tabLowCutFilter`) sobe de `20 Hz → 260/320 Hz` na saída da Música A e retorna instantaneamente para `20 Hz` na entrada da Música B, evitando que dois bumbos briguem pelo mesmo espaço.
+- **Proteção contra vocal sobre vocal:** Usa `instrumentalness` (ReccoBeats) e medição espectral em tempo real na banda vocal (`300 Hz – 3.4 kHz`) para buscar janelas instrumentais antes de disparar o crossfade e aplicar um dip suave (`-6.5 dB` em `1.4 kHz`) nos médios vocais da faixa saindo.
+- **Presets automáticos `FADE` e `RISE` + Freesound:** Escolhe `RISE` (riser + sweep de filtro) quando a energia sobe ou há *energy boost* na roda Camelot, e `FADE` quando a energia se mantém ou entra em *cooldown*. Loops/grooves/FX vêm da **Freesound API v2** com ajuste de `playbackRate` e fallback sintético.
+- ReccoBeats e Sonovault seguem resolvendo **BPM, tom (Camelot), energia e instrumentalidade**.
 
 ### Histórico anterior (`v1.33` – `v1.39`)
 - **Geração sintética baseada em BPM intermediário:** Calcula `midBpm = Math.round((bpmFrom + bpmTo) / 2)` para gerar **beat**, **groove de baixo** e **hi-hat em loop** na Web Audio API, sem repetir trechos/loops da faixa anterior.
@@ -76,4 +76,4 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 ## 7. Pontos de Atenção para Continuidade no Google Antigravity
 1. **Captura de áudio da aba (`getDisplayMedia`):** Necessária no navegador para alimentar o *ring buffer* com o áudio real do YouTube/Spotify e habilitar *scratch*/gravação limpa no Vinil B.
 2. **YouTube IFrame Player API:** O *host* `#ytPlayerHost` deve permanecer montado/visível na tela para que a reprodução via IFrame não seja bloqueada ou pausada pelo player do YouTube.
-3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.42`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
+3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.43`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
