@@ -1374,6 +1374,10 @@
       border-color: rgba(255, 145, 0, 0.65);
       box-shadow: 0 0 12px rgba(255, 145, 0, 0.22);
     }
+    .lever-switch-btn.mode-shuffle-on {
+      border-color: rgba(57, 255, 20, 0.65);
+      box-shadow: 0 0 12px rgba(57, 255, 20, 0.22);
+    }
     .lever-track {
       position: relative;
       width: 48px;
@@ -1434,6 +1438,13 @@
       background: radial-gradient(circle at 35% 30%, #FED7AA, var(--amber));
       box-shadow: 0 0 9px var(--amber);
     }
+    .lever-switch-btn.mode-shuffle-on .lever-arm {
+      transform: rotate(38deg);
+    }
+    .lever-switch-btn.mode-shuffle-on .lever-arm::after {
+      background: radial-gradient(circle at 35% 30%, #D9F99D, var(--acid));
+      box-shadow: 0 0 9px var(--acid);
+    }
     .lever-status-text {
       font-family: 'JetBrains Mono', monospace;
       font-size: 0.56rem;
@@ -1444,6 +1455,7 @@
     }
     .lever-switch-btn.mode-recfx .lever-status-text { color: var(--cyan); }
     .lever-switch-btn.mode-silent .lever-status-text { color: var(--amber); }
+    .lever-switch-btn.mode-shuffle-on .lever-status-text { color: var(--acid); }
 
     /* BOTÃO PLAY DO SAMPLE CAPTURADO (EX-SCRATCH B) */
     .sample-play-btn {
@@ -1681,7 +1693,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.48</span>
+        <span class="version-tag mono">v1.49</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1753,7 +1765,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.48</span>
+        <span class="version-tag mono">v1.49</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1829,6 +1841,14 @@
                 </svg>
                 <div id="volAKnob" class="rotary-knob cyan-knob" role="slider" aria-label="Volume Deck A" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" tabindex="0"></div>
               </div>
+            </div>
+            <div class="lever-group" style="margin-top:4px;">
+              <button type="button" id="btnShuffleLever" class="lever-switch-btn" aria-pressed="false" title="Ativa/Desativa Shuffle inteligente: sorteia a próxima música entre faixas compatíveis para crossfade (BPM, Camelot e Energia)">
+                <div class="lever-track">
+                  <div class="lever-socket"><div class="lever-arm"></div></div>
+                </div>
+                <span class="lever-status-text" id="shuffleStatusText">SHUFFLE OFF</span>
+              </button>
             </div>
             <div class="lever-group">
               <button type="button" id="btnCaptureLever" class="lever-switch-btn mode-recfx" title="Alterna o modo do Vinil B: REC+FX (scratch + grava limpo), REC MUTE (só grava limpo sem som de scratch), REC OFF (só scratch)">
@@ -2974,6 +2994,75 @@
     let playlist = [];
     let currentIndex = 0;
     let nextIndex = 1;
+    let shuffleEnabled = false;
+    const shufflePlayedIndices = new Set();
+
+    // Sorteia a próxima faixa priorizando compatibilidade de crossfade DJ (BPM + Camelot + Energia)
+    function pickNextShuffleIndex(fromIdx, excludeIdx = -1) {
+      if (playlist.length < 2) return 0;
+      shufflePlayedIndices.add(fromIdx);
+
+      let candidates = [];
+      for (let i = 0; i < playlist.length; i++) {
+        if (i !== fromIdx && i !== excludeIdx && !shufflePlayedIndices.has(i)) {
+          candidates.push(i);
+        }
+      }
+      if (candidates.length === 0) {
+        shufflePlayedIndices.clear();
+        shufflePlayedIndices.add(fromIdx);
+        for (let i = 0; i < playlist.length; i++) {
+          if (i !== fromIdx && i !== excludeIdx) candidates.push(i);
+        }
+      }
+      if (candidates.length === 0) return (fromIdx + 1) % playlist.length;
+
+      const curr = playlist[fromIdx];
+      const scored = candidates.map(i => {
+        const cand = playlist[i];
+        const bpmDiff = effectiveBpmDiff(curr.bpm || 124, cand.bpm || 124);
+        const bpmScore = bpmDiff <= 6 ? 45 : (bpmDiff <= 10 ? 30 : (bpmDiff <= 15 ? 14 : Math.max(1, 10 - (bpmDiff - 15) * 0.5)));
+        const camDist = camelotDistance(curr.camelot, cand.camelot);
+        const camScore = camDist === 0 ? 40 : (camDist === 1 ? 35 : (camDist === 2 ? 18 : 4));
+        const eDiff = Math.abs((cand.energy ?? 0.65) - (curr.energy ?? 0.65));
+        const energyScore = eDiff <= 0.18 ? 20 : (eDiff <= 0.32 ? 12 : 4);
+        return { idx: i, weight: bpmScore + camScore + energyScore };
+      }).sort((a, b) => b.weight - a.weight);
+
+      // Mantém um pool dos melhores candidatos compatíveis e sorteia com peso proporcional
+      const topScore = scored[0].weight;
+      let pool = scored.filter(s => s.weight >= topScore * 0.62).slice(0, 6);
+      if (pool.length < 2 && scored.length >= 2) pool = scored.slice(0, 2);
+
+      const sumW = pool.reduce((acc, s) => acc + s.weight, 0);
+      let r = Math.random() * sumW;
+      for (const item of pool) {
+        r -= item.weight;
+        if (r <= 0) return item.idx;
+      }
+      return pool[0].idx;
+    }
+
+    function updateShuffleLeverUI() {
+      const btn = document.getElementById('btnShuffleLever');
+      const txt = document.getElementById('shuffleStatusText');
+      if (!btn || !txt) return;
+      btn.classList.toggle('mode-shuffle-on', shuffleEnabled);
+      btn.setAttribute('aria-pressed', shuffleEnabled ? 'true' : 'false');
+      txt.textContent = shuffleEnabled ? 'SHUFFLE ON' : 'SHUFFLE OFF';
+    }
+
+    document.getElementById('btnShuffleLever')?.addEventListener('click', () => {
+      shuffleEnabled = !shuffleEnabled;
+      updateShuffleLeverUI();
+      if (playlist.length > 1) {
+        nextIndex = shuffleEnabled
+          ? pickNextShuffleIndex(currentIndex)
+          : (currentIndex + 1) % playlist.length;
+        renderPlaylistUI();
+        updateDecksUI();
+      }
+    });
     let isPlaying = false;
     let isTransitioning = false;
     let trackElapsedSec = 0;
@@ -3862,8 +3951,9 @@
     function setPlaylist(tracks, demoMode) {
       const canSortByBpm = tracks.length > 1 && tracks.every(t => t.provider !== 'youtube' || Boolean(t.videoId));
       playlist = canSortByBpm ? optimizePlaylistOrder(tracks) : tracks;
+      shufflePlayedIndices.clear();
       currentIndex = 0;
-      nextIndex = playlist.length > 1 ? 1 : 0;
+      nextIndex = playlist.length > 1 ? (shuffleEnabled ? pickNextShuffleIndex(0) : 1) : 0;
       trackElapsedSec = 0;
       isSimulating = demoMode;
       resetFadeOutDetector();
@@ -3878,11 +3968,15 @@
 
     document.getElementById('btnSwapNext').onclick = () => {
       if (playlist.length < 2) return;
-      let candidate = (nextIndex + 1) % playlist.length;
-      if (candidate === currentIndex) {
-        candidate = (candidate + 1) % playlist.length;
+      if (shuffleEnabled) {
+        nextIndex = pickNextShuffleIndex(currentIndex, nextIndex);
+      } else {
+        let candidate = (nextIndex + 1) % playlist.length;
+        if (candidate === currentIndex) {
+          candidate = (candidate + 1) % playlist.length;
+        }
+        nextIndex = candidate;
       }
-      nextIndex = candidate;
       renderPlaylistUI();
       updateDecksUI();
     };
@@ -3920,7 +4014,7 @@
 
       // Salta diretamente para a faixa clicada mantendo a ordem atual da playlist
       currentIndex = idx;
-      nextIndex = playlist.length > 1 ? (idx + 1) % playlist.length : 0;
+      nextIndex = playlist.length > 1 ? (shuffleEnabled ? pickNextShuffleIndex(idx) : (idx + 1) % playlist.length) : 0;
 
       trackElapsedSec = 0;
       resetFadeOutDetector();
@@ -4091,7 +4185,9 @@
 
     function advanceToNextTrack() {
       currentIndex = nextIndex;
-      nextIndex = (currentIndex + 1) % playlist.length;
+      nextIndex = shuffleEnabled
+        ? pickNextShuffleIndex(currentIndex)
+        : (currentIndex + 1) % playlist.length;
       trackElapsedSec = 0;
       resetFadeOutDetector();
       resetBeatProfile();

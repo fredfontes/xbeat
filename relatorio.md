@@ -1,6 +1,6 @@
 # Relatório do Projeto: xBeat (Auto-DJ Underground PWA)
 
-**Versão atual:** `v1.48`  
+**Versão atual:** `v1.49`  
 **Repositório / Base:** `fredfontes/xbeat` (`https://fredfontes.github.io/xbeat/`)  
 **Data de referência:** 14 de dezembro de 2026  
 
@@ -25,6 +25,7 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 
 ## 3. Fluxo de Login e Seleção de Playlist (`v1.36` – `v1.39`)
 - **Modal de bloqueio inicial (`v1.36` – `v1.41`):** Abre primeiro em um navegador novo quando não há sessão/modo salvo no `localStorage`. Aba renomeada para **Setup Spotify** e limpeza automática de cache/Service Worker ao clicar em **SPOTIFY CONECTADO**, ao abrir a modal e ao clicar em **Ligar setup Spotify**.
+- **Alavanca `SHUFFLE` inteligente (`v1.49`):** Posicionada no mixer central entre `VOL A` e `REC + FX`. Quando ativada (`SHUFFLE ON`), sorteia a próxima música sem repetir faixas já tocadas no ciclo, priorizando candidatas compatíveis para crossfade DJ (BPM próximo, tom vizinho/relativo na roda Camelot e delta de energia suave).
 - **Duplo clique na playlist (`v1.48`):** Dar 2 cliques em qualquer faixa da fila salta diretamente para essa música mantendo a ordem atual da playlist e continua tocando as próximas normalmente (clique simples continua definindo a próxima faixa).
 - **Ordenação inteligente estilo DJ (`v1.42`):** Durante a análise (ReccoBeats / Sonovault / AcousticBrainz), o app extrai **BPM**, **tom harmônico em notação Camelot** (`1A`–`12B`) e **energia** (`0–100%`), reordenando a playlist automaticamente para alinhar BPM, tons vizinhos na roda Camelot (`6A → 5A / 7A / 6B`) e **curva de energia em Arco de Pista** (*Warm-up → Pico → Cooldown suave*).
 - **Fallback de dispositivo Spotify (`v1.41`):** Quando `webDeviceId` ainda não está pronto, busca `/v1/me/player/devices` automaticamente para localizar o `xBeat Auto-DJ Web Player` ou o dispositivo ativo.
@@ -80,4 +81,4 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 ## 7. Pontos de Atenção para Continuidade no Google Antigravity
 1. **Captura de áudio da aba (`getDisplayMedia`):** Necessária no navegador para alimentar o *ring buffer* com o áudio real do YouTube/Spotify e habilitar *scratch*/gravação limpa no Vinil B.
 2. **YouTube IFrame Player API:** O *host* `#ytPlayerHost` deve permanecer montado/visível na tela para que a reprodução via IFrame não seja bloqueada ou pausada pelo player do YouTube.
-3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.48`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
+3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.49`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
