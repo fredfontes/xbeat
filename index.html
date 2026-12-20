@@ -1574,7 +1574,7 @@
       display: flex;
       flex-direction: column;
       gap: 4px;
-      margin-top: 2px;
+      margin-top: auto;
       width: 100%;
     }
     .sample-slot-row {
@@ -1762,7 +1762,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.51</span>
+        <span class="version-tag mono">v1.52</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1834,7 +1834,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.51</span>
+        <span class="version-tag mono">v1.52</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1916,7 +1916,7 @@
                 <div class="lever-track">
                   <div class="lever-socket"><div class="lever-arm"></div></div>
                 </div>
-                <span class="lever-status-text" id="shuffleStatusText">SHUFFLE OFF</span>
+                <span class="lever-status-text" id="shuffleStatusText">SHUFFLE</span>
               </button>
             </div>
             <div class="lever-group">
@@ -3118,7 +3118,7 @@
       if (!btn || !txt) return;
       btn.classList.toggle('mode-shuffle-on', shuffleEnabled);
       btn.setAttribute('aria-pressed', shuffleEnabled ? 'true' : 'false');
-      txt.textContent = shuffleEnabled ? 'SHUFFLE ON' : 'SHUFFLE OFF';
+      txt.textContent = 'SHUFFLE';
     }
 
     document.getElementById('btnShuffleLever')?.addEventListener('click', () => {
