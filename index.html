@@ -663,10 +663,14 @@
       transform: translate(-50%, -50%);
       overflow: hidden;
       pointer-events: none;
-      box-shadow: 0 0 18px rgba(0,0,0,0.85);
+      border: 1px solid rgba(255,255,255,0.10);
+      box-shadow: 0 0 14px rgba(0,0,0,0.85);
     }
-    .bpm-hub.cyan { border: 2px solid var(--cyan); box-shadow: 0 0 16px var(--cyan-glow); }
-    .bpm-hub.acid { border: 2px solid var(--acid); box-shadow: 0 0 16px var(--acid-glow); }
+    .bpm-hub.cyan,
+    .bpm-hub.acid {
+      border: 1px solid rgba(255,255,255,0.10);
+      box-shadow: 0 0 14px rgba(0,0,0,0.85);
+    }
 
     .vinyl-label-art {
       width: 100%;
@@ -1847,7 +1851,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.53</span>
+        <span class="version-tag mono">v1.54</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1919,7 +1923,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.53</span>
+        <span class="version-tag mono">v1.54</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
