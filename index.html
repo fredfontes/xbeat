@@ -1457,6 +1457,75 @@
     .lever-switch-btn.mode-silent .lever-status-text { color: var(--amber); }
     .lever-switch-btn.mode-shuffle-on .lever-status-text { color: var(--acid); }
 
+    /* NEVE SAZONAL DE DEZEMBRO (ATIVA AUTOMATICAMENTE TODO MÊS 12) */
+    #decemberSnowCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 90;
+    }
+    body.december-snow-mode .deck-panel,
+    body.december-snow-mode .mixer-panel {
+      position: relative;
+    }
+    body.december-snow-mode .deck-panel::before,
+    body.december-snow-mode .mixer-panel::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 6px;
+      right: 6px;
+      height: 12px;
+      pointer-events: none;
+      z-index: 25;
+      border-radius: 0 0 10px 10px;
+      opacity: calc(var(--snow-pile, 0) * 0.92);
+      transform-origin: top center;
+      transform: scaleY(calc(0.25 + var(--snow-pile, 0) * 0.75));
+      transition: opacity 0.6s ease, transform 0.6s ease;
+      background:
+        radial-gradient(26px 9px at 14% 0%, rgba(248, 250, 252, 0.95) 60%, transparent 100%),
+        radial-gradient(38px 11px at 42% 0%, rgba(224, 242, 254, 0.92) 60%, transparent 100%),
+        radial-gradient(30px 10px at 72% 0%, rgba(248, 250, 252, 0.94) 60%, transparent 100%),
+        radial-gradient(22px 8px at 92% 0%, rgba(224, 242, 254, 0.88) 60%, transparent 100%),
+        linear-gradient(180deg, rgba(248, 250, 252, 0.88) 0%, rgba(224, 242, 254, 0.35) 55%, transparent 100%);
+      filter: drop-shadow(0 2px 5px rgba(186, 230, 253, 0.25));
+    }
+    body.december-snow-mode .deck-panel::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 10px;
+      right: 10px;
+      height: 10px;
+      pointer-events: none;
+      z-index: 25;
+      opacity: calc(var(--snow-pile, 0) * 0.85);
+      transform-origin: bottom center;
+      transform: scaleY(calc(0.2 + var(--snow-pile, 0) * 0.8));
+      transition: opacity 0.6s ease, transform 0.6s ease;
+      background:
+        radial-gradient(34px 10px at 12% 100%, rgba(241, 245, 249, 0.85) 55%, transparent 100%),
+        radial-gradient(28px 9px at 88% 100%, rgba(224, 242, 254, 0.82) 55%, transparent 100%);
+    }
+    body.december-snow-mode .btn-center-play::before {
+      content: "";
+      position: absolute;
+      top: -1px;
+      left: 12px;
+      right: 12px;
+      height: 5px;
+      pointer-events: none;
+      border-radius: 4px;
+      opacity: calc(var(--snow-pile, 0) * 0.78);
+      background: linear-gradient(180deg, rgba(248, 250, 252, 0.9), transparent);
+    }
+    body.december-snow-mode .btn-center-play {
+      position: relative;
+    }
+
     /* BOTÃO PLAY DO SAMPLE CAPTURADO (EX-SCRATCH B) */
     .sample-play-btn {
       width: 100%;
@@ -1693,7 +1762,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.49</span>
+        <span class="version-tag mono">v1.50</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1765,7 +1834,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.49</span>
+        <span class="version-tag mono">v1.50</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -5349,6 +5418,132 @@
       }
 
       requestAnimationFrame(render);
+    })();
+
+    // =========================================================================
+    // NEVE SAZONAL DE DEZEMBRO — ATIVADA AUTOMATICAMENTE TODO MÊS 12 (01/12-31/12)
+    // =========================================================================
+    (function initDecemberSnowfall() {
+      const isDecember = new Date().getMonth() === 11; // 11 = Dezembro
+      if (!isDecember) return;
+
+      document.body.classList.add('december-snow-mode');
+      const canvas = document.createElement('canvas');
+      canvas.id = 'decemberSnowCanvas';
+      canvas.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(canvas);
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const COL_STEP = 6;
+      const MAX_GROUND_PX = 24;
+      let width = 0;
+      let height = 0;
+      let ground = [];
+      let deckPile = 0;
+      const flakes = [];
+      const FLAKE_COUNT = 85;
+
+      function createFlake(randomY) {
+        return {
+          x: Math.random() * (width || window.innerWidth),
+          y: randomY ? Math.random() * (height || window.innerHeight) : -Math.random() * 60,
+          r: 1.1 + Math.random() * 2.5,
+          vy: 0.45 + Math.random() * 1.15,
+          vx: (Math.random() - 0.5) * 0.35,
+          phase: Math.random() * Math.PI * 2,
+          sway: 0.25 + Math.random() * 0.55,
+          alpha: 0.38 + Math.random() * 0.52
+        };
+      }
+
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+        const cols = Math.ceil(width / COL_STEP) + 2;
+        const old = ground;
+        ground = new Array(cols).fill(0);
+        for (let i = 0; i < cols; i++) {
+          ground[i] = old[i] || (2 + Math.sin(i * 0.14) * 1.4);
+        }
+      }
+
+      resize();
+      window.addEventListener('resize', resize);
+      for (let i = 0; i < FLAKE_COUNT; i++) flakes.push(createFlake(true));
+
+      let lastTick = performance.now();
+      function step(ts) {
+        const dt = Math.min(0.05, (ts - lastTick) / 1000);
+        lastTick = ts;
+
+        if (!document.hidden) {
+          ctx.clearRect(0, 0, width, height);
+
+          // Crescimento gradual do acúmulo de neve nas bordas dos decks (0 -> 1 em ~35s)
+          if (deckPile < 1) {
+            deckPile = Math.min(1, deckPile + dt / 35);
+            document.documentElement.style.setProperty('--snow-pile', deckPile.toFixed(3));
+          }
+
+          // Atualiza e desenha os flocos caindo
+          for (let i = 0; i < flakes.length; i++) {
+            const f = flakes[i];
+            f.phase += dt * 1.4;
+            f.x += (f.vx + Math.sin(f.phase) * f.sway) * (dt * 60);
+            f.y += f.vy * (dt * 60);
+
+            if (f.x < -10) f.x = width + 10;
+            if (f.x > width + 10) f.x = -10;
+
+            const col = Math.max(0, Math.min(ground.length - 1, Math.floor(f.x / COL_STEP)));
+            const floorY = height - ground[col];
+
+            if (f.y >= floorY) {
+              // Acumula neve suavemente no rodapé e espalha nos vizinhos formando relevo macio
+              const add = f.r * 0.22;
+              if (ground[col] < MAX_GROUND_PX) ground[col] = Math.min(MAX_GROUND_PX, ground[col] + add);
+              if (col > 0 && ground[col - 1] < MAX_GROUND_PX) ground[col - 1] = Math.min(MAX_GROUND_PX, ground[col - 1] + add * 0.65);
+              if (col + 1 < ground.length && ground[col + 1] < MAX_GROUND_PX) ground[col + 1] = Math.min(MAX_GROUND_PX, ground[col + 1] + add * 0.65);
+              flakes[i] = createFlake(false);
+              continue;
+            }
+
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(232, 246, 255, ${f.alpha.toFixed(2)})`;
+            ctx.fill();
+          }
+
+          // Suaviza levemente as dunas no rodapé para parecer neve natural
+          for (let c = 1; c < ground.length - 1; c++) {
+            ground[c] = ground[c] * 0.96 + ((ground[c - 1] + ground[c + 1]) * 0.5) * 0.04;
+          }
+
+          // Desenha o banco de neve acumulado no fim da página
+          const grad = ctx.createLinearGradient(0, height - MAX_GROUND_PX - 4, 0, height);
+          grad.addColorStop(0, 'rgba(248, 250, 252, 0.92)');
+          grad.addColorStop(0.55, 'rgba(224, 242, 254, 0.86)');
+          grad.addColorStop(1, 'rgba(186, 230, 253, 0.78)');
+
+          ctx.beginPath();
+          ctx.moveTo(0, height);
+          for (let c = 0; c < ground.length; c++) {
+            ctx.lineTo(c * COL_STEP, height - ground[c]);
+          }
+          ctx.lineTo(width, height);
+          ctx.closePath();
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
+
+        requestAnimationFrame(step);
+      }
+
+      requestAnimationFrame(step);
     })();
 
     if ('serviceWorker' in navigator) {

@@ -1,6 +1,6 @@
 # Relatório do Projeto: xBeat (Auto-DJ Underground PWA)
 
-**Versão atual:** `v1.49`  
+**Versão atual:** `v1.50`  
 **Repositório / Base:** `fredfontes/xbeat` (`https://fredfontes.github.io/xbeat/`)  
 **Data de referência:** 14 de dezembro de 2026  
 
@@ -74,6 +74,7 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 
 ## 6. VU Meters e Limpeza de Interface (`v1.21` – `v1.31`)
 - **Medição real + sincronia de BPM:** *VU meters* com 16 segmentos por canal, leitura de *RMS* em escala logarítmica com *headroom* (para evitar saturação constante no topo), transiente de graves, *peak hold* e *fallback* sincronizado ao BPM atual quando a captura de aba não está ativa.
+- **Neve sazonal de Dezembro (`v1.50`):** Ativada automaticamente todo mês de dezembro (`new Date().getMonth() === 11`) e desativada automaticamente nos demais meses. Flocos em `<canvas>` full-screen (`pointer-events: none`) caem e acumulam progressivamente em dunas macias no rodapé da tela e sobre as bordas dos decks, mixer central e botão Play.
 - **Layout enxuto:** Cabeçalho da playlist e botão *Set Demo* removidos; sliders `DIST A`/`DIST B` e `AUTO CROSSFADER` removidos para acomodar os slots de gravação e o interruptor de limpeza.
 
 ---
@@ -81,4 +82,4 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 ## 7. Pontos de Atenção para Continuidade no Google Antigravity
 1. **Captura de áudio da aba (`getDisplayMedia`):** Necessária no navegador para alimentar o *ring buffer* com o áudio real do YouTube/Spotify e habilitar *scratch*/gravação limpa no Vinil B.
 2. **YouTube IFrame Player API:** O *host* `#ytPlayerHost` deve permanecer montado/visível na tela para que a reprodução via IFrame não seja bloqueada ou pausada pelo player do YouTube.
-3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.49`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
+3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.50`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
