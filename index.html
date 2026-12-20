@@ -706,62 +706,82 @@
       box-shadow: 0 0 6px rgba(0,0,0,0.9), inset 0 1px 2px rgba(255,255,255,0.4);
     }
 
-    /* DISPLAY DIGITAL LED DE BPM (ESTILO RÁDIO-RELÓGIO NO CANTO INFERIOR ESQUERDO DE CADA DECK) */
+    /* DISPLAY DIGITAL LED 7-SEGMENTOS (ESTILO RÁDIO-RELÓGIO ESPELHADO NO CANTO INFERIOR ESQUERDO) */
     .deck-bpm-led {
       position: absolute;
       bottom: 12px;
       left: 14px;
       z-index: 20;
       display: flex;
-      align-items: baseline;
-      gap: 6px;
-      padding: 6px 10px 5px;
-      border-radius: 7px;
-      background: linear-gradient(180deg, #030609 0%, #080D13 100%);
-      border: 1px solid #1E293B;
-      box-shadow: inset 0 2px 10px rgba(0,0,0,0.95), 0 1px 0 rgba(255,255,255,0.05);
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #05080D 0%, #0A0F16 100%);
+      border: 1.5px solid #1E293B;
+      box-shadow: inset 0 2px 10px rgba(0,0,0,0.96), 0 4px 12px rgba(0,0,0,0.65);
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .deck-bpm-led::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(132deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.02) 44%, transparent 45%);
       pointer-events: none;
     }
     .deck-bpm-led.cyan {
-      border-color: rgba(0, 229, 255, 0.32);
-      box-shadow: inset 0 2px 10px rgba(0,0,0,0.95), 0 0 12px rgba(0, 229, 255, 0.14);
+      border-color: rgba(0, 229, 255, 0.28);
+      box-shadow: inset 0 2px 10px rgba(0,0,0,0.96), 0 0 14px rgba(0, 229, 255, 0.12);
     }
     .deck-bpm-led.acid {
-      border-color: rgba(57, 255, 20, 0.32);
-      box-shadow: inset 0 2px 10px rgba(0,0,0,0.95), 0 0 12px rgba(57, 255, 20, 0.14);
+      border-color: rgba(57, 255, 20, 0.28);
+      box-shadow: inset 0 2px 10px rgba(0,0,0,0.96), 0 0 14px rgba(57, 255, 20, 0.12);
     }
-    .deck-bpm-led .bpm-number {
-      font-size: 1.42rem;
-      font-weight: 800;
-      line-height: 1;
-      letter-spacing: 1.5px;
-      font-variant-numeric: tabular-nums;
+    .seven-seg-wrap {
+      display: flex;
+      align-items: center;
+      height: 28px;
     }
-    .deck-bpm-led.cyan .bpm-number {
-      color: var(--cyan);
-      text-shadow: 0 0 10px rgba(0, 229, 255, 0.72), 0 0 2px rgba(0, 229, 255, 0.9);
+    .seven-seg-svg {
+      display: block;
+      height: 28px;
+      width: auto;
+      overflow: visible;
     }
-    .deck-bpm-led.acid .bpm-number {
-      color: var(--acid);
-      text-shadow: 0 0 10px rgba(57, 255, 20, 0.72), 0 0 2px rgba(57, 255, 20, 0.9);
+    .seven-seg-svg .seg-off {
+      fill: rgba(255, 255, 255, 0.055);
+    }
+    .deck-bpm-led.cyan .seven-seg-svg .seg-on {
+      fill: #E0FCFF;
+      filter: drop-shadow(0 0 4px rgba(0, 229, 255, 0.95)) drop-shadow(0 0 8px rgba(0, 229, 255, 0.55));
+    }
+    .deck-bpm-led.acid .seven-seg-svg .seg-on {
+      fill: #ECFFDF;
+      filter: drop-shadow(0 0 4px rgba(57, 255, 20, 0.95)) drop-shadow(0 0 8px rgba(57, 255, 20, 0.55));
     }
     .deck-bpm-led-meta {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      line-height: 1.1;
+      justify-content: center;
+      gap: 3px;
+      padding-left: 8px;
+      border-left: 1px solid rgba(255,255,255,0.08);
+      line-height: 1;
     }
     .deck-bpm-led .bpm-unit {
       font-size: 0.54rem;
+      font-weight: 700;
       color: #64748B;
-      letter-spacing: 1px;
+      letter-spacing: 1.2px;
       margin-top: 0;
     }
     .deck-bpm-led-key {
-      font-size: 0.62rem;
-      font-weight: 700;
-      color: #CBD5E1;
-      letter-spacing: 0.6px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #E2E8F0;
+      letter-spacing: 0.8px;
     }
 
     .time-readout {
@@ -1851,7 +1871,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.54</span>
+        <span class="version-tag mono">v1.55</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1923,7 +1943,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.54</span>
+        <span class="version-tag mono">v1.55</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1984,7 +2004,7 @@
         </div>
 
         <div class="deck-bpm-led cyan" aria-label="BPM Deck A">
-          <div class="bpm-number mono" id="nowBpm">--</div>
+          <div class="seven-seg-wrap" id="nowBpm"></div>
           <div class="deck-bpm-led-meta mono">
             <span class="bpm-unit">BPM</span>
             <span class="deck-bpm-led-key" id="nowKeyLed">--</span>
@@ -2105,7 +2125,7 @@
         </div>
 
         <div class="deck-bpm-led acid" aria-label="BPM Deck B">
-          <div class="bpm-number mono" id="nextBpm">--</div>
+          <div class="seven-seg-wrap" id="nextBpm"></div>
           <div class="deck-bpm-led-meta mono">
             <span class="bpm-unit">BPM</span>
             <span class="deck-bpm-led-key" id="nextKeyLed">--</span>
@@ -4237,6 +4257,44 @@
       }).join('');
     }
 
+    // Renderizador SVG de display 7-segmentos estilo rádio-relógio (100% offline)
+    const SEVEN_SEG_POLYS = {
+      a: '3.2,1 16.8,1 14.3,4.2 5.7,4.2',
+      b: '18.2,2.2 18.2,15.6 15.2,13.6 15.2,5.0',
+      c: '18.2,18.4 18.2,31.8 15.2,29.0 15.2,20.4',
+      d: '5.7,29.8 14.3,29.8 16.8,33 3.2,33',
+      e: '1.8,18.4 4.8,20.4 4.8,29.0 1.8,31.8',
+      f: '1.8,2.2 4.8,5.0 4.8,13.6 1.8,15.6',
+      g: '3.2,17 5.6,15.1 14.4,15.1 16.8,17 14.4,18.9 5.6,18.9'
+    };
+    const SEVEN_SEG_MAP = {
+      '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc',
+      '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abfgcd',
+      '-': 'g', ' ': ''
+    };
+    function renderSevenSegBpm(el, val) {
+      if (!el) return;
+      const raw = (val === null || val === undefined || val === '' || Number.isNaN(Number(val)))
+        ? '---'
+        : String(Math.round(Number(val))).padStart(3, ' ').slice(-3);
+      const digitW = 20, gap = 5, totalW = digitW * 3 + gap * 2;
+      let svg = `<svg class="seven-seg-svg" viewBox="0 0 ${totalW} 34" aria-label="${raw.trim()} BPM">`;
+      for (let i = 0; i < 3; i++) {
+        const ch = raw[i] || ' ';
+        const active = SEVEN_SEG_MAP[ch] || '';
+        const ox = i * (digitW + gap);
+        svg += `<g transform="translate(${ox},0)">`;
+        for (const [k, pts] of Object.entries(SEVEN_SEG_POLYS)) {
+          svg += `<polygon points="${pts}" class="${active.includes(k) ? 'seg-on' : 'seg-off'}"/>`;
+        }
+        svg += '</g>';
+      }
+      svg += '</svg>';
+      el.innerHTML = svg;
+    }
+    renderSevenSegBpm(document.getElementById('nowBpm'), null);
+    renderSevenSegBpm(document.getElementById('nextBpm'), null);
+
     function updateDecksUI() {
       const curr = playlist[currentIndex];
       const next = playlist[nextIndex];
@@ -4244,7 +4302,7 @@
 
       document.getElementById('nowTitle').textContent = curr.name;
       document.getElementById('nowArtist').textContent = curr.artist;
-      document.getElementById('nowBpm').textContent = curr.bpm;
+      renderSevenSegBpm(document.getElementById('nowBpm'), curr.bpm);
       const nowKeyEl = document.getElementById('nowKeyLed');
       if (nowKeyEl) nowKeyEl.textContent = curr.camelot || '--';
       const nowArtEl = document.getElementById('nowArt');
@@ -4261,7 +4319,7 @@
       if (next) {
         document.getElementById('nextTitle').textContent = next.name;
         document.getElementById('nextArtist').textContent = next.artist;
-        document.getElementById('nextBpm').textContent = next.bpm;
+        renderSevenSegBpm(document.getElementById('nextBpm'), next.bpm);
         const nextKeyEl = document.getElementById('nextKeyLed');
         if (nextKeyEl) nextKeyEl.textContent = next.camelot || '--';
         const nextArtEl = document.getElementById('nextArt');
