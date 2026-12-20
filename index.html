@@ -1681,7 +1681,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.47</span>
+        <span class="version-tag mono">v1.48</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1753,7 +1753,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.47</span>
+        <span class="version-tag mono">v1.48</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -3918,16 +3918,9 @@
       const cfEl = document.getElementById('crossfaderThumb');
       if (cfEl) cfEl.style.left = '14%';
 
-      // Reajusta todo o set a partir da faixa escolhida (BPM + Camelot + Curva de Energia)
-      const canReorder = playlist.length > 1 && playlist.every(t => t.provider !== 'youtube' || Boolean(t.videoId));
-      if (canReorder) {
-        playlist = optimizePlaylistOrder(playlist, idx);
-        currentIndex = 0;
-        nextIndex = playlist.length > 1 ? 1 : 0;
-      } else {
-        currentIndex = idx;
-        nextIndex = playlist.length > 1 ? (idx + 1) % playlist.length : 0;
-      }
+      // Salta diretamente para a faixa clicada mantendo a ordem atual da playlist
+      currentIndex = idx;
+      nextIndex = playlist.length > 1 ? (idx + 1) % playlist.length : 0;
 
       trackElapsedSec = 0;
       resetFadeOutDetector();
@@ -3959,7 +3952,7 @@
           ? '<span class="q-tag curr">TOCANDO</span>'
           : (isNxt ? '<span class="q-tag next">PRÓXIMA</span>' : `<span class="mono" style="color:var(--muted);font-size:0.74rem;">${t.bpm} BPM${camTag}${enTag}</span>`);
         return `
-          <div class="queue-item ${cls}" onclick="selectAsNext(${idx})" ondblclick="playFromTrack(${idx})" title="Clique: definir próxima | Duplo clique: tocar e reajustar set a partir desta faixa">
+          <div class="queue-item ${cls}" onclick="selectAsNext(${idx})" ondblclick="playFromTrack(${idx})" title="Clique: definir próxima | Duplo clique: pular para esta faixa e continuar o set a partir dela">
             <div>
               <strong style="color:${isCurr ? 'var(--cyan)' : (isNxt ? 'var(--acid)' : '#F1F5F9')}">${idx + 1}. ${t.name}</strong>
               <span style="color:var(--muted); margin-left:6px;">— ${t.artist} (${t.bpm} BPM${camTag}${enTag})</span>
