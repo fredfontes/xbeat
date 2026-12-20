@@ -1,6 +1,6 @@
 # Relatório do Projeto: xBeat (Auto-DJ Underground PWA)
 
-**Versão atual:** `v1.50`  
+**Versão atual:** `v1.51`  
 **Repositório / Base:** `fredfontes/xbeat` (`https://fredfontes.github.io/xbeat/`)  
 **Data de referência:** 14 de dezembro de 2026  
 
@@ -68,7 +68,7 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
   - `REC MUTE`: grava o áudio limpo ao vivo ao segurar/arrastar o Vinil B sem emitir som de *scratch*.
   - `REC OFF`: executa o *scratch* sem gravar novos trechos.
 - **3 Slots de gravação e reprodução (`REC 1`, `REC 2`, `REC 3`):** Permitem selecionar o slot (`1`, `2`, `3`), gravar automaticamente em sequência e tocar/parar cada trecho capturado (`▶ PLAY` / `⏹ STOP`).
-- **Interruptor tipo de luz (`LIMPAR`):** *Rocker switch* abaixo da alavanca que acende quando há gravações e limpa os três slots ao ser acionado.
+- **Interruptor tipo de luz (`LIMPAR`):** *Rocker switch* posicionado na coluna direita do mixer, logo abaixo do `REC 3`, que acende quando há gravações e limpa os três slots ao ser acionado.
 
 ---
 
@@ -82,4 +82,4 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 ## 7. Pontos de Atenção para Continuidade no Google Antigravity
 1. **Captura de áudio da aba (`getDisplayMedia`):** Necessária no navegador para alimentar o *ring buffer* com o áudio real do YouTube/Spotify e habilitar *scratch*/gravação limpa no Vinil B.
 2. **YouTube IFrame Player API:** O *host* `#ytPlayerHost` deve permanecer montado/visível na tela para que a reprodução via IFrame não seja bloqueada ou pausada pelo player do YouTube.
-3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.50`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
+3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.51`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
