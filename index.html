@@ -590,14 +590,28 @@
     .vinyl-overlay {
       position: absolute;
       inset: 0;
+      text-align: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .vinyl-top-info {
+      position: absolute;
+      top: 12%;
+      left: 16px;
+      right: 16px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 24px;
-      pointer-events: none;
-      z-index: 10;
+    }
+    .vinyl-bottom-info {
+      position: absolute;
+      bottom: 9%;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
     }
 
     .deck-status-tag {
@@ -636,43 +650,114 @@
     }
 
     .bpm-hub {
-      width: 104px;
-      height: 104px;
+      width: 108px;
+      height: 108px;
       border-radius: 50%;
       background: radial-gradient(circle, #182028 0%, #0C1015 80%);
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      position: relative;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      overflow: hidden;
+      pointer-events: none;
       box-shadow: 0 0 18px rgba(0,0,0,0.85);
     }
     .bpm-hub.cyan { border: 2px solid var(--cyan); box-shadow: 0 0 16px var(--cyan-glow); }
     .bpm-hub.acid { border: 2px solid var(--acid); box-shadow: 0 0 16px var(--acid-glow); }
 
-    .bpm-number {
-      font-size: 1.65rem;
-      font-weight: 800;
-      line-height: 1;
+    .vinyl-label-art {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 50%;
+      display: none;
+      filter: contrast(1.06) saturate(1.08);
     }
-    .bpm-hub.cyan .bpm-number { color: var(--cyan); }
-    .bpm-hub.acid .bpm-number { color: var(--acid); }
-
-    .bpm-unit {
-      font-size: 0.65rem;
-      color: var(--muted);
-      letter-spacing: 1px;
-      margin-top: 2px;
+    .vinyl-label-art.has-art {
+      display: block;
+    }
+    .vinyl-label-sheen {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.16), transparent 55%),
+                  radial-gradient(circle, transparent 58%, rgba(0,0,0,0.45) 100%);
+      pointer-events: none;
     }
 
     .spindle {
-      width: 8px;
-      height: 8px;
+      width: 12px;
+      height: 12px;
       border-radius: 50%;
-      background: #94A3B8;
+      background: radial-gradient(circle at 35% 35%, #E2E8F0, #475569 70%, #0F172A 100%);
+      border: 1.5px solid #090C10;
       position: absolute;
-      bottom: 10px;
-      box-shadow: inset 0 1px 2px #000;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      box-shadow: 0 0 6px rgba(0,0,0,0.9), inset 0 1px 2px rgba(255,255,255,0.4);
+    }
+
+    /* DISPLAY DIGITAL LED DE BPM (ESTILO RÁDIO-RELÓGIO NO CANTO INFERIOR ESQUERDO DE CADA DECK) */
+    .deck-bpm-led {
+      position: absolute;
+      bottom: 12px;
+      left: 14px;
+      z-index: 20;
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 6px 10px 5px;
+      border-radius: 7px;
+      background: linear-gradient(180deg, #030609 0%, #080D13 100%);
+      border: 1px solid #1E293B;
+      box-shadow: inset 0 2px 10px rgba(0,0,0,0.95), 0 1px 0 rgba(255,255,255,0.05);
+      pointer-events: none;
+    }
+    .deck-bpm-led.cyan {
+      border-color: rgba(0, 229, 255, 0.32);
+      box-shadow: inset 0 2px 10px rgba(0,0,0,0.95), 0 0 12px rgba(0, 229, 255, 0.14);
+    }
+    .deck-bpm-led.acid {
+      border-color: rgba(57, 255, 20, 0.32);
+      box-shadow: inset 0 2px 10px rgba(0,0,0,0.95), 0 0 12px rgba(57, 255, 20, 0.14);
+    }
+    .deck-bpm-led .bpm-number {
+      font-size: 1.42rem;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: 1.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .deck-bpm-led.cyan .bpm-number {
+      color: var(--cyan);
+      text-shadow: 0 0 10px rgba(0, 229, 255, 0.72), 0 0 2px rgba(0, 229, 255, 0.9);
+    }
+    .deck-bpm-led.acid .bpm-number {
+      color: var(--acid);
+      text-shadow: 0 0 10px rgba(57, 255, 20, 0.72), 0 0 2px rgba(57, 255, 20, 0.9);
+    }
+    .deck-bpm-led-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      line-height: 1.1;
+    }
+    .deck-bpm-led .bpm-unit {
+      font-size: 0.54rem;
+      color: #64748B;
+      letter-spacing: 1px;
+      margin-top: 0;
+    }
+    .deck-bpm-led-key {
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: #CBD5E1;
+      letter-spacing: 0.6px;
     }
 
     .time-readout {
@@ -1762,7 +1847,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.52</span>
+        <span class="version-tag mono">v1.53</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1834,7 +1919,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.52</span>
+        <span class="version-tag mono">v1.53</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -1866,20 +1951,24 @@
         <div class="turntable-stage">
           <div class="platter-ring cyan">
             <div class="strobe-dots"></div>
-            <div class="vinyl" id="vinylLeft"><div class="vinyl-marker"></div></div>
-
-            <div class="vinyl-overlay">
-              <div class="track-name" id="nowTitle">Nenhuma faixa</div>
-              <div class="track-artist" id="nowArtist">Carregue uma playlist</div>
-
+            <div class="vinyl" id="vinylLeft">
+              <div class="vinyl-marker"></div>
               <div class="bpm-hub cyan">
-                <div class="bpm-number mono" id="nowBpm">--</div>
-                <div class="bpm-unit mono">BPM</div>
+                <img id="nowArt" class="vinyl-label-art" alt="" />
+                <div class="vinyl-label-sheen"></div>
                 <div class="spindle"></div>
               </div>
+            </div>
 
-              <div class="time-readout mono" id="timeLabel">00:00 / 00:00</div>
-              <div class="progress-mini"><div class="progress-mini-fill" id="progressBar"></div></div>
+            <div class="vinyl-overlay">
+              <div class="vinyl-top-info">
+                <div class="track-name" id="nowTitle">Nenhuma faixa</div>
+                <div class="track-artist" id="nowArtist">Carregue uma playlist</div>
+              </div>
+              <div class="vinyl-bottom-info">
+                <div class="time-readout mono" id="timeLabel">00:00 / 00:00</div>
+                <div class="progress-mini"><div class="progress-mini-fill" id="progressBar"></div></div>
+              </div>
             </div>
           </div>
 
@@ -1890,7 +1979,13 @@
           </div>
         </div>
 
-
+        <div class="deck-bpm-led cyan" aria-label="BPM Deck A">
+          <div class="bpm-number mono" id="nowBpm">--</div>
+          <div class="deck-bpm-led-meta mono">
+            <span class="bpm-unit">BPM</span>
+            <span class="deck-bpm-led-key" id="nowKeyLed">--</span>
+          </div>
+        </div>
       </section>
 
       <!-- CENTRAL DIGITAL MIXER -->
@@ -1977,20 +2072,24 @@
         <div class="turntable-stage">
           <div class="platter-ring acid">
             <div class="strobe-dots"></div>
-            <div class="vinyl acid-vinyl" id="vinylRight"><div class="vinyl-marker"></div></div>
-
-            <div class="vinyl-overlay">
-              <div class="track-name" id="nextTitle">—</div>
-              <div class="track-artist" id="nextArtist">—</div>
-
+            <div class="vinyl acid-vinyl" id="vinylRight">
+              <div class="vinyl-marker"></div>
               <div class="bpm-hub acid">
-                <div class="bpm-number mono" id="nextBpm">--</div>
-                <div class="bpm-unit mono">BPM</div>
+                <img id="nextArt" class="vinyl-label-art" alt="" />
+                <div class="vinyl-label-sheen"></div>
                 <div class="spindle"></div>
               </div>
+            </div>
 
-              <button id="btnSwapNext" class="btn-swap" disabled>↻ TROCAR PRÓXIMA FAIXA</button>
-              <div class="transition-badge mono" id="transitionPlan">Aguardando playlist...</div>
+            <div class="vinyl-overlay">
+              <div class="vinyl-top-info">
+                <div class="track-name" id="nextTitle">—</div>
+                <div class="track-artist" id="nextArtist">—</div>
+              </div>
+              <div class="vinyl-bottom-info">
+                <button id="btnSwapNext" class="btn-swap" disabled>↻ TROCAR PRÓXIMA FAIXA</button>
+                <div class="transition-badge mono" id="transitionPlan">Aguardando playlist...</div>
+              </div>
             </div>
           </div>
 
@@ -2001,7 +2100,13 @@
           </div>
         </div>
 
-
+        <div class="deck-bpm-led acid" aria-label="BPM Deck B">
+          <div class="bpm-number mono" id="nextBpm">--</div>
+          <div class="deck-bpm-led-meta mono">
+            <span class="bpm-unit">BPM</span>
+            <span class="deck-bpm-led-key" id="nextKeyLed">--</span>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -3916,6 +4021,7 @@
               provider: 'youtube',
               ytPlaylistId: cleanListId,
               videoId: vid,
+              art: vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : '',
               name: title,
               artist: 'YouTube Playlist',
               durationSec: 180,
@@ -3993,6 +4099,7 @@
           loaded.push({
             provider: 'spotify',
             uri: t.uri,
+            art: t.album?.images?.[1]?.url || t.album?.images?.[0]?.url || '',
             name: t.name,
             artist: (t.artists || []).map(a => a.name).join(', '),
             durationSec: Math.round((t.duration_ms || 180000) / 1000),
@@ -4134,11 +4241,35 @@
       document.getElementById('nowTitle').textContent = curr.name;
       document.getElementById('nowArtist').textContent = curr.artist;
       document.getElementById('nowBpm').textContent = curr.bpm;
+      const nowKeyEl = document.getElementById('nowKeyLed');
+      if (nowKeyEl) nowKeyEl.textContent = curr.camelot || '--';
+      const nowArtEl = document.getElementById('nowArt');
+      if (nowArtEl) {
+        if (curr.art) {
+          nowArtEl.src = curr.art;
+          nowArtEl.classList.add('has-art');
+        } else {
+          nowArtEl.removeAttribute('src');
+          nowArtEl.classList.remove('has-art');
+        }
+      }
 
       if (next) {
         document.getElementById('nextTitle').textContent = next.name;
         document.getElementById('nextArtist').textContent = next.artist;
         document.getElementById('nextBpm').textContent = next.bpm;
+        const nextKeyEl = document.getElementById('nextKeyLed');
+        if (nextKeyEl) nextKeyEl.textContent = next.camelot || '--';
+        const nextArtEl = document.getElementById('nextArt');
+        if (nextArtEl) {
+          if (next.art) {
+            nextArtEl.src = next.art;
+            nextArtEl.classList.add('has-art');
+          } else {
+            nextArtEl.removeAttribute('src');
+            nextArtEl.classList.remove('has-art');
+          }
+        }
 
         const plan = computeTransitionPlan(curr, next);
         const diff = next.bpm - curr.bpm;
