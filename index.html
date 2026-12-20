@@ -51,13 +51,20 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     button, input, select { font-family: inherit; }
 
+    html {
+      font-size: clamp(14px, 0.55vw + 8.5px, 19px);
+    }
+
     body {
       font-family: 'Space Grotesk', sans-serif;
       background: radial-gradient(circle at 50% 0%, #161C24 0%, var(--bg-deep) 75%);
       color: var(--text);
-      min-height: 100vh;
-      padding: 14px 18px 24px;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 18px 20px;
       user-select: none;
+      overflow-x: hidden;
     }
 
     body.modal-locked {
@@ -65,7 +72,10 @@
     }
 
     .app-shell {
-      max-width: 1360px;
+      width: 100%;
+      max-width: 1860px;
+      flex: 1 1 auto;
+      min-height: calc(100dvh - 34px);
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -460,7 +470,7 @@
     /* MAIN DJ CONSOLE */
     .console-grid {
       display: grid;
-      grid-template-columns: 1fr 290px 1fr;
+      grid-template-columns: 1fr clamp(295px, 21vw, 370px) 1fr;
       background: var(--chassis);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -508,16 +518,16 @@
     .turntable-stage {
       position: relative;
       width: 100%;
-      max-width: 410px;
-      height: 360px;
+      max-width: clamp(320px, 28vw, 470px);
+      height: clamp(310px, 24vw, 430px);
       display: flex;
       align-items: center;
       justify-content: center;
     }
 
     .platter-ring {
-      width: 332px;
-      height: 332px;
+      width: clamp(280px, 22vw, 400px);
+      height: clamp(280px, 22vw, 400px);
       border-radius: 50%;
       position: relative;
       display: flex;
@@ -650,8 +660,8 @@
     }
 
     .bpm-hub {
-      width: 108px;
-      height: 108px;
+      width: clamp(92px, 7.2vw, 132px);
+      height: clamp(92px, 7.2vw, 132px);
       border-radius: 50%;
       background: radial-gradient(circle, #182028 0%, #0C1015 80%);
       display: flex;
@@ -1217,9 +1227,101 @@
       gap: 10px;
       flex-wrap: wrap;
     }
+    .queue-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-height: 220px;
+    }
     .queue-list {
-      max-height: 260px;
+      flex: 1 1 auto;
+      max-height: none;
       overflow-y: auto;
+    }
+
+    /* RESPONSIVIDADE COMPLETA (TABLET, MONITOR VERTICAL E CELULAR) */
+    @media (max-width: 1080px), (orientation: portrait) and (max-width: 1200px) {
+      .console-grid {
+        grid-template-columns: 1fr;
+      }
+      .mixer-panel {
+        border-left: none;
+        border-right: none;
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+      }
+      .turntable-stage {
+        max-width: 420px;
+        height: clamp(290px, 72vw, 380px);
+      }
+      .platter-ring {
+        width: clamp(260px, 66vw, 350px);
+        height: clamp(260px, 66vw, 350px);
+      }
+      .bpm-hub {
+        width: clamp(88px, 22vw, 118px);
+        height: clamp(88px, 22vw, 118px);
+      }
+      .queue-card {
+        min-height: 36dvh;
+      }
+    }
+
+    @media (max-width: 720px) {
+      body {
+        padding: 10px 10px 18px;
+      }
+      .app-shell {
+        min-height: calc(100dvh - 28px);
+        gap: 10px;
+      }
+      .topbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+      .status-pills {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: 6px;
+      }
+      .loader-bar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+      .loader-bar select,
+      .loader-bar input,
+      .loader-bar button {
+        width: 100%;
+        max-width: none;
+      }
+      .deck-panel {
+        padding: 12px 10px 58px;
+      }
+      .deck-bpm-led {
+        bottom: 8px;
+        left: 10px;
+        padding: 6px 10px;
+        gap: 8px;
+      }
+      .seven-seg-wrap,
+      .seven-seg-svg {
+        height: 22px;
+      }
+      .queue-item {
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 10px 12px;
+      }
+      .transition-badge {
+        max-width: 210px;
+        font-size: 0.62rem;
+      }
     }
     .queue-item {
       display: flex;
@@ -1871,7 +1973,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.55</span>
+        <span class="version-tag mono">v1.56</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1943,7 +2045,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.55</span>
+        <span class="version-tag mono">v1.56</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
