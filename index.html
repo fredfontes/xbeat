@@ -1243,8 +1243,10 @@
       overflow-y: auto;
     }
 
-    /* RESPONSIVIDADE COMPLETA (TABLET, MONITOR VERTICAL E CELULAR) */
-    @media (max-width: 1080px), (orientation: portrait) and (max-width: 1200px) {
+    /* RESPONSIVIDADE COMPLETA (RETRATO / MOBILE VERTICAL / MOBILE HORIZONTAL) */
+
+    /* 1) Telas em retrato (celular vertical, tablet vertical, monitor vertical): empilha em 1 coluna */
+    @media (orientation: portrait) and (max-width: 1200px) {
       .console-grid {
         grid-template-columns: 1fr;
       }
@@ -1256,22 +1258,23 @@
       }
       .turntable-stage {
         max-width: 420px;
-        height: clamp(290px, 72vw, 380px);
+        height: clamp(270px, 72vw, 380px);
       }
       .platter-ring {
-        width: clamp(260px, 66vw, 350px);
-        height: clamp(260px, 66vw, 350px);
+        width: clamp(250px, 66vw, 350px);
+        height: clamp(250px, 66vw, 350px);
       }
       .bpm-hub {
-        width: clamp(88px, 22vw, 118px);
-        height: clamp(88px, 22vw, 118px);
+        width: clamp(84px, 22vw, 118px);
+        height: clamp(84px, 22vw, 118px);
       }
       .queue-card {
         min-height: 36dvh;
       }
     }
 
-    @media (max-width: 720px) {
+    /* 2) Mobile em modo retrato estreito */
+    @media (orientation: portrait) and (max-width: 720px) {
       body {
         padding: 10px 10px 18px;
       }
@@ -1321,6 +1324,195 @@
       .transition-badge {
         max-width: 210px;
         font-size: 0.62rem;
+      }
+    }
+
+    /* 3) Mobile / Tablet em modo HORIZONTAL (landscape): decks lado a lado + mixer ao meio + playlist abaixo */
+    @media (orientation: landscape) and (max-width: 1080px) {
+      html {
+        font-size: clamp(11px, 1.35vw, 14px);
+      }
+      body {
+        padding: 6px 8px 10px;
+      }
+      .app-shell {
+        min-height: calc(100dvh - 16px);
+        gap: 6px;
+      }
+      .topbar {
+        padding: 4px 2px;
+        gap: 6px;
+        flex-wrap: nowrap;
+      }
+      .header-logo-img {
+        height: 22px;
+      }
+      .status-pills {
+        gap: 4px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+      }
+      .pill {
+        padding: 4px 8px;
+        font-size: 0.62rem;
+        white-space: nowrap;
+      }
+      .loader-bar {
+        padding: 5px 8px;
+        gap: 6px;
+      }
+      .loader-bar select,
+      .loader-bar input,
+      .loader-bar button {
+        padding: 5px 8px;
+        font-size: 0.72rem;
+      }
+      .console-grid {
+        grid-template-columns: 1fr clamp(180px, 26vw, 250px) 1fr;
+      }
+      .deck-panel {
+        padding: 8px 8px 10px;
+      }
+      .deck-header {
+        margin-bottom: 4px;
+      }
+      .deck-label {
+        font-size: 0.64rem;
+      }
+      .turntable-stage {
+        max-width: none;
+        height: clamp(160px, 48dvh, 255px);
+      }
+      .platter-ring {
+        width: clamp(148px, 45dvh, 238px);
+        height: clamp(148px, 45dvh, 238px);
+        padding: 6px;
+      }
+      .bpm-hub {
+        width: clamp(46px, 14dvh, 78px);
+        height: clamp(46px, 14dvh, 78px);
+      }
+      .tonearm-base {
+        transform: scale(0.68);
+        transform-origin: top right;
+      }
+      .vinyl-top-info {
+        top: 9%;
+        left: 8px;
+        right: 8px;
+      }
+      .vinyl-bottom-info {
+        bottom: 7%;
+        left: 8px;
+        right: 8px;
+        gap: 2px;
+      }
+      .track-name {
+        font-size: 0.76rem;
+        max-width: 140px;
+      }
+      .track-artist {
+        font-size: 0.62rem;
+        max-width: 130px;
+        margin-bottom: 2px;
+      }
+      .time-readout {
+        margin-top: 2px;
+        font-size: 0.64rem;
+        padding: 2px 6px;
+      }
+      .progress-mini {
+        width: 90px;
+        height: 4px;
+        margin-top: 2px;
+      }
+      .btn-swap {
+        padding: 3px 8px;
+        font-size: 0.58rem;
+      }
+      .transition-badge {
+        max-width: 155px;
+        font-size: 0.52rem;
+        padding: 2px 6px;
+        line-height: 1.2;
+      }
+      .deck-bpm-led {
+        bottom: 6px;
+        left: 6px;
+        padding: 4px 6px;
+        gap: 6px;
+        border-radius: 7px;
+      }
+      .seven-seg-wrap,
+      .seven-seg-svg {
+        height: 16px;
+      }
+      .deck-bpm-led-meta {
+        padding-left: 5px;
+        gap: 2px;
+      }
+      .deck-bpm-led .bpm-unit {
+        font-size: 0.44rem;
+      }
+      .deck-bpm-led-key {
+        font-size: 0.56rem;
+      }
+      .mixer-panel {
+        padding: 8px 6px;
+        gap: 6px;
+      }
+      .mixer-title {
+        font-size: 0.58rem;
+        letter-spacing: 0.8px;
+      }
+      .mixer-eq-row {
+        gap: 4px;
+      }
+      .controls-col {
+        padding: 5px 4px;
+        gap: 5px;
+      }
+      .rotary-knob-housing {
+        width: 40px;
+        height: 40px;
+      }
+      .rotary-knob {
+        width: 28px;
+        height: 28px;
+      }
+      .control-top {
+        font-size: 0.55rem;
+      }
+      .lever-switch-btn {
+        padding: 3px 4px 4px;
+        gap: 2px;
+      }
+      .lever-track {
+        width: 36px;
+        height: 14px;
+      }
+      .lever-status-text {
+        font-size: 0.48rem;
+      }
+      .sample-play-btn,
+      .slot-arm-btn {
+        padding: 4px 3px;
+        font-size: 0.56rem;
+      }
+      .wall-switch-btn {
+        padding: 3px 4px;
+      }
+      .btn-center-play,
+      .btn-trigger {
+        padding: 6px 8px;
+        font-size: 0.64rem;
+      }
+      .queue-card {
+        min-height: 110px;
+      }
+      .queue-item {
+        padding: 6px 10px;
+        font-size: 0.72rem;
       }
     }
     .queue-item {
@@ -1973,7 +2165,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.56</span>
+        <span class="version-tag mono">v1.57</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -2045,7 +2237,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.56</span>
+        <span class="version-tag mono">v1.57</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>

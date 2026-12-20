@@ -1,6 +1,6 @@
 # Relatório do Projeto: xBeat (Auto-DJ Underground PWA)
 
-**Versão atual:** `v1.56`  
+**Versão atual:** `v1.57`  
 **Repositório / Base:** `fredfontes/xbeat` (`https://fredfontes.github.io/xbeat/`)  
 **Data de referência:** 14 de dezembro de 2026  
 
@@ -76,7 +76,7 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 - **Medição real + sincronia de BPM:** *VU meters* com 16 segmentos por canal, leitura de *RMS* em escala logarítmica com *headroom* (para evitar saturação constante no topo), transiente de graves, *peak hold* e *fallback* sincronizado ao BPM atual quando a captura de aba não está ativa.
 - **Rótulo central de vinil com arte do álbum + Display LED 7-segmentos de BPM (`v1.53`–`v1.55`):** O rótulo central fica travado no eixo exato do vinil (girando junto com o disco, sem borda neon) exibindo a capa do álbum cropada redonda (Spotify e YouTube) com pino central. O BPM é renderizado em **display LED 7-segmentos SVG** estilo rádio-relógio espelhado (com segmentos apagados ao fundo e reflexo diagonal no vidro) acompanhado do tom Camelot no canto inferior esquerdo de cada deck.
 - **Neve sazonal de Dezembro (`v1.50`):** Ativada automaticamente todo mês de dezembro (`new Date().getMonth() === 11`) e desativada automaticamente nos demais meses. Flocos em `<canvas>` full-screen (`pointer-events: none`) caem e acumulam progressivamente em dunas macias no rodapé da tela e sobre as bordas dos decks, mixer central e botão Play.
-- **Layout fluido, proporcional e 100% responsivo (`v1.56`):** Escala tipográfica dinâmica (`clamp(14px, 0.55vw + 8.5px, 19px)`), container amplo (`max-width: 1860px`), pratos e mixer proporcionais à largura da tela, playlist estendida dinamicamente até o rodapé (`flex: 1`) em monitores horizontais, verticais e celulares, e *media queries* completas para tablet/retrato/mobile.
+- **Layout fluido, proporcional e 100% responsivo (`v1.56`–`v1.57`):** Escala tipográfica dinâmica, container amplo (`max-width: 1860px`), playlist estendida até o rodapé (`flex: 1`) e suporte dedicado ao **mobile horizontal (*landscape*)** mantendo os dois decks lado a lado com o mixer central ao meio e a playlist abaixo, todos dimensionados dinamicamente pela viewport.
 - **Layout enxuto:** Cabeçalho da playlist e botão *Set Demo* removidos; sliders `DIST A`/`DIST B` e `AUTO CROSSFADER` removidos para acomodar os slots de gravação e o interruptor de limpeza.
 
 ---
@@ -84,4 +84,4 @@ O **xBeat** é um Progressive Web App (PWA) *client-side* de cabine Auto-DJ com 
 ## 7. Pontos de Atenção para Continuidade no Google Antigravity
 1. **Captura de áudio da aba (`getDisplayMedia`):** Necessária no navegador para alimentar o *ring buffer* com o áudio real do YouTube/Spotify e habilitar *scratch*/gravação limpa no Vinil B.
 2. **YouTube IFrame Player API:** O *host* `#ytPlayerHost` deve permanecer montado/visível na tela para que a reprodução via IFrame não seja bloqueada ou pausada pelo player do YouTube.
-3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.56`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
+3. **Cache de Service Worker (`sw.js`):** Sempre incrementar `CACHE_NAME` (atualmente `xbeat-v1.57`, com estratégia *network-first*) ao publicar novas versões para evitar que clientes antigos sirvam `index.html` desatualizado.
