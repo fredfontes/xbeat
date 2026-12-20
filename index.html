@@ -1681,7 +1681,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.46</span>
+        <span class="version-tag mono">v1.47</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -1753,7 +1753,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.46</span>
+        <span class="version-tag mono">v1.47</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
@@ -2693,8 +2693,9 @@
     }
 
     // Reordena a playlist estilo DJ alinhando BPM, Roda Camelot e Arco de Energia
-    function optimizePlaylistOrder(tracks) {
-      if (!tracks || tracks.length <= 2) return tracks;
+    // Se forcedStartIdx for informado, inicia exatamente nessa faixa e reajusta todo o set a partir dela
+    function optimizePlaylistOrder(tracks, forcedStartIdx = null) {
+      if (!tracks || tracks.length <= 1) return tracks;
       const n = tracks.length;
       const withDefaults = tracks.map(t => {
         const fb = fallbackDeterministicFeatures(t.name || '');
@@ -2706,11 +2707,13 @@
         };
       });
 
-      // Escolhe até 3 candidatas de abertura mais próximas do warm-up (energia ~0.42 e BPM mais baixo/médio)
-      const startCandidates = withDefaults
-        .map((t, idx) => ({ idx, score: Math.abs(t.energy - 0.42) * 20 + (t.bpm - 110) * 0.15 }))
-        .sort((a, b) => a.score - b.score)
-        .slice(0, Math.min(3, n));
+      const hasForced = typeof forcedStartIdx === 'number' && forcedStartIdx >= 0 && forcedStartIdx < n;
+      const startCandidates = hasForced
+        ? [{ idx: forcedStartIdx, score: 0 }]
+        : withDefaults
+            .map((t, idx) => ({ idx, score: Math.abs(t.energy - 0.42) * 20 + (t.bpm - 110) * 0.15 }))
+            .sort((a, b) => a.score - b.score)
+            .slice(0, Math.min(3, n));
 
       let bestOrder = null;
       let bestTotalCost = Infinity;
@@ -3891,6 +3894,58 @@
       updateDecksUI();
     };
 
+    window.playFromTrack = async (idx) => {
+      if (idx < 0 || idx >= playlist.length) return;
+      initAudioContext();
+
+      // Cancela qualquer transição em andamento e restaura filtros/volumes
+      if (activeFadeInterval) {
+        clearInterval(activeFadeInterval);
+        activeFadeInterval = null;
+      }
+      isTransitioning = false;
+      isRecordingRing = true;
+      preparedTransition = null;
+      if (audioCtx) {
+        const tNow = audioCtx.currentTime;
+        if (tabFilter) { tabFilter.frequency.cancelScheduledValues(tNow); tabFilter.frequency.setValueAtTime(20000, tNow); }
+        if (tabLowCutFilter) { tabLowCutFilter.frequency.cancelScheduledValues(tNow); tabLowCutFilter.frequency.setValueAtTime(20, tNow); }
+        if (tabVocalDipFilter) { tabVocalDipFilter.gain.cancelScheduledValues(tNow); tabVocalDipFilter.gain.setValueAtTime(0, tNow); }
+        if (tabDelayGain) tabDelayGain.gain.setValueAtTime(0.0, tNow);
+      }
+      document.getElementById('vinylRight')?.classList.remove('spinning');
+      document.getElementById('tonearmRight')?.classList.remove('engaged');
+      const cfEl = document.getElementById('crossfaderThumb');
+      if (cfEl) cfEl.style.left = '14%';
+
+      // Reajusta todo o set a partir da faixa escolhida (BPM + Camelot + Curva de Energia)
+      const canReorder = playlist.length > 1 && playlist.every(t => t.provider !== 'youtube' || Boolean(t.videoId));
+      if (canReorder) {
+        playlist = optimizePlaylistOrder(playlist, idx);
+        currentIndex = 0;
+        nextIndex = playlist.length > 1 ? 1 : 0;
+      } else {
+        currentIndex = idx;
+        nextIndex = playlist.length > 1 ? (idx + 1) % playlist.length : 0;
+      }
+
+      trackElapsedSec = 0;
+      resetFadeOutDetector();
+      resetBeatProfile();
+      renderPlaylistUI();
+      updateDecksUI();
+
+      if (!isPlaying) {
+        await document.getElementById('btnPlaySet').onclick();
+      } else {
+        setSpotifySdkVolume(1.0 * volDeckA);
+        if (tabMasterGain && (isSimulating || !webDeviceId)) {
+          tabMasterGain.gain.setTargetAtTime(Math.max(0.0001, 1.0 * volDeckA), audioCtx.currentTime, 0.05);
+        }
+        playCurrentTrackOnSpotify();
+      }
+    };
+
     function renderPlaylistUI() {
       const container = document.getElementById('playlistContainer');
       if (!container) return;
@@ -3904,7 +3959,7 @@
           ? '<span class="q-tag curr">TOCANDO</span>'
           : (isNxt ? '<span class="q-tag next">PRÓXIMA</span>' : `<span class="mono" style="color:var(--muted);font-size:0.74rem;">${t.bpm} BPM${camTag}${enTag}</span>`);
         return `
-          <div class="queue-item ${cls}" onclick="selectAsNext(${idx})">
+          <div class="queue-item ${cls}" onclick="selectAsNext(${idx})" ondblclick="playFromTrack(${idx})" title="Clique: definir próxima | Duplo clique: tocar e reajustar set a partir desta faixa">
             <div>
               <strong style="color:${isCurr ? 'var(--cyan)' : (isNxt ? 'var(--acid)' : '#F1F5F9')}">${idx + 1}. ${t.name}</strong>
               <span style="color:var(--muted); margin-left:6px;">— ${t.artist} (${t.bpm} BPM${camTag}${enTag})</span>
