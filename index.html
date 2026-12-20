@@ -1235,12 +1235,40 @@
       flex: 1 1 auto;
       display: flex;
       flex-direction: column;
-      min-height: 220px;
+      min-height: 180px;
     }
     .queue-list {
       flex: 1 1 auto;
+      min-height: 0;
       max-height: none;
       overflow-y: auto;
+    }
+
+    /* Desktop horizontal: trava a página na viewport (100dvh) com rolagem interna dinâmica na playlist */
+    @media (min-width: 1081px) and (orientation: landscape) {
+      body {
+        height: 100dvh;
+        overflow: hidden;
+      }
+      .app-shell {
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .topbar,
+      .loader-bar,
+      .console-grid {
+        flex-shrink: 0;
+      }
+      .queue-card {
+        flex: 1 1 0;
+        min-height: 0;
+      }
+      .queue-list {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
+      }
     }
 
     /* RESPONSIVIDADE COMPLETA (RETRATO / MOBILE VERTICAL / MOBILE HORIZONTAL) */
@@ -2165,7 +2193,7 @@
     <div class="setup-modal">
       <div class="modal-brand">
         <img src="./logo.svg" alt="xBeat" class="modal-logo-img" />
-        <span class="version-tag mono">v1.57</span>
+        <span class="version-tag mono">v1.58</span>
       </div>
       <p class="modal-subtitle">
         Escolha como deseja iniciar a cabine: conectando o <strong>Setup Spotify</strong> ou inserindo uma <strong>playlist do YouTube</strong>.
@@ -2237,7 +2265,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <img src="./logo.svg" alt="xBeat" class="header-logo-img" />
-        <span class="version-tag mono">v1.57</span>
+        <span class="version-tag mono">v1.58</span>
       </div>
       <div class="status-pills">
         <button id="btnAuth" class="pill"><span class="dot"></span> <span id="authPillText">Conectar Spotify</span></button>
